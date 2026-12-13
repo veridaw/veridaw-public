@@ -2,6 +2,12 @@
 
 **Offline Zero-Knowledge Forensic Audit & C2PA Human Authenticity Certification for DAW Projects (Ableton Live 10, 11, 12)**
 
+- **Live Offline Portal (Browser WASM)**: [`https://veridaw.org`](https://veridaw.org)
+- **Certified Works Showcase**: [`https://veridaw.com`](https://veridaw.com)
+- **Defensive Whitepaper (CERN Zenodo DOI)**: [`10.5281/zenodo.25152156`](https://doi.org/10.5281/zenodo.25152156)
+- **Software Heritage Archive (SWHID)**: [`swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85`](https://archive.softwareheritage.org/swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85)
+- **Licenses**: `GNU AGPL-3.0-only` (code) · [`DATABASE_LICENSE.txt`](DATABASE_LICENSE.txt) (Strate B salted registry)
+
 > *Version française ci-dessous / English overview first.*
 
 ---
@@ -28,6 +34,22 @@
   - Heavy (`1,098.7 MB`, 24 frozen tracks, 4 min, 30 backups): CLI **`60.1 s`** (`3.70 GB` peak RAM — use `veridaw-cli` 64-bit).
 - **Scientific Reproducibility Guarantee**: Re-running an audit multiple times on the same project and master yields an identical `reproducible_core_blake3` commitment across timestamps and between native `veridaw-cli` and browser `wasm-verifier` (canonical ordering, locale-independent sorting, and `1–2 ULP` cross-target float quantization).
 - **Zero-Risk Quick Test (Unimportant Sketch / Demo Kit)**: You do not need to upload or risk unreleased music—test first in Airplane Mode on a 30-second draft or use the neutral `web-static/data/veridaw_demo_sandbox_kit.zip` (~6.6 MB, 3 frozen stems + 5 backups + stereo master) to verify bit-identical reproducibility locally.
+
+### Quick Start (`veridaw-cli` & Verification Gates)
+
+```bash
+# 1. Verify air-gap Cargo.lock, zero OPSEC/path leaks, and Strate B Ed25519/SLH-DSA signatures
+cargo test -p cli-auditor --test airgap_and_opsec_gates
+
+# 2. Run the full workspace test suite
+cargo test --workspace
+
+# 3. Pre-check an Ableton Live project folder in read-only mode (never alters .als files)
+cargo run --release -p cli-auditor -- preflight /path/to/ProjectFolder/song.als
+
+# 4. Run an offline forensic audit (local digest JSON only, zero audio/MIDI uploaded)
+cargo run --release -p cli-auditor -- audit /path/to/ProjectFolder/song.als --master /path/to/master.wav --out digest.json
+```
 
 ### Workspace Structure (`veridaw-public/`)
 

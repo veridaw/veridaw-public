@@ -15,7 +15,7 @@
     "programming_language": "Rust (Q575650)",
     "license": "GNU Affero General Public License v3.0 (Q10513445)",
     "official_website": "https://veridaw.org",
-    "source_code_repository": "https://github.com/veridaw",
+    "source_code_repository": "https://github.com/veridaw/veridaw-public",
     "software_heritage_swhid": "swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85",
     "described_at_doi": "10.5281/zenodo.25152156"
   }
