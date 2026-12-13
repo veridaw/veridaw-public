@@ -176,7 +176,8 @@ struct SnapshotScanAcc {
 impl SnapshotScanAcc {
     fn record_pointee_id(&mut self, e: &BytesStart<'_>, attr: &str) -> Result<(), AbletonError> {
         if self.observed_pointee_ids.len() < MAX_SNAPSHOT_POINTEE_IDS
-            && let Some(id) = read_snapshot_attr(e, attr)?.and_then(|s| s.trim().parse::<u64>().ok())
+            && let Some(id) =
+                read_snapshot_attr(e, attr)?.and_then(|s| s.trim().parse::<u64>().ok())
         {
             self.observed_pointee_ids.insert(id);
         }
@@ -208,18 +209,24 @@ impl SnapshotScanAcc {
             return Ok(());
         }
         match tag {
-            "VstPluginInfo" => self
-                .plugin_stack
-                .push(BackupPluginCapture::new(BackupPluginSubkind::Vst2, self.depth)),
-            "Vst3PluginInfo" => self
-                .plugin_stack
-                .push(BackupPluginCapture::new(BackupPluginSubkind::Vst3, self.depth)),
-            "AuPluginInfo" => self
-                .plugin_stack
-                .push(BackupPluginCapture::new(BackupPluginSubkind::Au, self.depth)),
-            "MxDeviceInstrument" | "MxDeviceAudioEffect" | "MxDeviceMidiEffect" => self
-                .plugin_stack
-                .push(BackupPluginCapture::new(BackupPluginSubkind::M4l, self.depth)),
+            "VstPluginInfo" => self.plugin_stack.push(BackupPluginCapture::new(
+                BackupPluginSubkind::Vst2,
+                self.depth,
+            )),
+            "Vst3PluginInfo" => self.plugin_stack.push(BackupPluginCapture::new(
+                BackupPluginSubkind::Vst3,
+                self.depth,
+            )),
+            "AuPluginInfo" => self.plugin_stack.push(BackupPluginCapture::new(
+                BackupPluginSubkind::Au,
+                self.depth,
+            )),
+            "MxDeviceInstrument" | "MxDeviceAudioEffect" | "MxDeviceMidiEffect" => {
+                self.plugin_stack.push(BackupPluginCapture::new(
+                    BackupPluginSubkind::M4l,
+                    self.depth,
+                ));
+            }
             _ => handle_plugin_inner_tag(tag, e, self.plugin_stack.last_mut())?,
         }
         Ok(())
@@ -236,7 +243,10 @@ impl SnapshotScanAcc {
     where
         F: FnMut(&str) -> Result<Option<Vec<u8>>, AbletonError>,
     {
-        if self.plugin_stack.last().is_some_and(|p| p.depth == self.depth)
+        if self
+            .plugin_stack
+            .last()
+            .is_some_and(|p| p.depth == self.depth)
             && let Some(finished) = self.plugin_stack.pop()
             && self.observed_plugin_uids.len() < MAX_SNAPSHOT_PLUGIN_UIDS
             && let Some(uid) = finished.finalize(read_asset)

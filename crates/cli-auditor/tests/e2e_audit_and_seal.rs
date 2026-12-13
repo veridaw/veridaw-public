@@ -395,6 +395,8 @@ fn e2e_project_audit_c2pa_seal_and_revocation_tamper_detection() {
         expected_authority_pubkey: Some(pinned_authority_pubkey().expect("pinned pk")),
         audit_timestamp_utc: 1_764_000_000,
         resolve_external_samples: false,
+        stems_dir: None,
+        tap_file: None,
     };
 
     let output = audit_ableton_project(&req).expect("run offline audit");
@@ -512,6 +514,8 @@ fn resolve_external_samples_detects_c2pa_generative_audio_and_leaks_zero_paths()
         expected_authority_pubkey: Some(pinned_authority_pubkey().expect("pinned pk")),
         audit_timestamp_utc: 1_764_000_000,
         resolve_external_samples: true,
+        stems_dir: None,
+        tap_file: None,
     };
     let out = audit_ableton_project(&req).expect("audit with resolved ext");
     assert!(
@@ -604,8 +608,8 @@ fn cli_preflight_recommends_freeze_when_35pct_plus_active_tracks_are_unfrozen_sy
     assert_eq!(pf.unfrozen_midi_tracks_estimate, 7);
     assert_eq!(
         pf.recommendation,
-        PreflightRecommendation::RecommendFreezeCopilot,
-        "7/13 unfrozen synth tracks must warn artist to freeze instead of READY_DIRECT"
+        PreflightRecommendation::ReadyStructuralDaw,
+        "7/13 unfrozen synth tracks must report READY_STRUCTURAL_DAW instead of READY_DIRECT or blocking freeze"
     );
 
     let _ = fs::remove_dir_all(&dir);

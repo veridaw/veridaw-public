@@ -11,13 +11,15 @@ use adapter_ableton::{
 use dsp_extractor::{
     ArrangementAudioClip, AudioContainerHint, LONG_SAMPLE_THRESHOLD_SECONDS,
     analyze_stem_split_forensics, compute_latent_spectral_telemetry,
-    compute_master_arrangement_correlation_with_master_automation, compute_perceptual_fingerprint,
-    decode_audio_bytes, inspect_long_sample, parse_bwf_bext,
+    compute_master_arrangement_correlations_dual, compute_midi_onset_master_correlation,
+    compute_perceptual_fingerprint, decode_audio_bytes, inspect_long_sample, parse_bwf_bext,
+    seconds_to_beats, verify_master_against_tap_witness,
 };
 use forensic_types::{
-    Blake3Hex, C2PA_AUDIT_ASSERTION_LABEL, Ed25519PublicKeyHex, FORENSIC_SCHEMA_VERSION,
-    ForensicDigest, LongSampleSpectralEntry, SampleCategory, Sha256Hex, StemSplitForensics,
-    StructuralIndicators, TrackKind, WarpMarkerPoint, to_canonical_json_bytes,
+    BandCorrelations, Blake3Hex, C2PA_AUDIT_ASSERTION_LABEL, Ed25519PublicKeyHex,
+    FORENSIC_SCHEMA_VERSION, ForensicDigest, LongSampleSpectralEntry, MasterTapWitness,
+    SampleCategory, Sha256Hex, StemSplitForensics, StructuralIndicators, TrackKind,
+    WarpMarkerPoint, to_canonical_json_bytes,
 };
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
@@ -27,6 +29,15 @@ use crate::error::AuditorError;
 use crate::registry_loader::{classify_session_plugins, load_and_verify_registry};
 
 const MAX_EXTERNAL_SAMPLE_BYTES: u64 = 536_870_912;
+const MAX_EXPORTED_STEMS: usize = 64;
+const AUTO_STEM_SUBDIRS: &[&str] = &[
+    "stems",
+    "Stems",
+    "exported_stems",
+    "individual_tracks",
+    "bounces",
+    "stems_for_veridaw",
+];
 
 /// Input parameters for a strictly offline zero-knowledge Ableton Live project audit.
 #[derive(Debug, Clone)]
@@ -45,6 +56,10 @@ pub struct AuditProjectRequest {
     pub audit_timestamp_utc: i64,
     /// Opt-in flag allowing read-only RAM decoding & C2PA/Welch inspection of unconsolidated external samples.
     pub resolve_external_samples: bool,
+    /// Optional directory containing individual exported stems (`--stems-dir`) for zero-freeze GOLD proof.
+    pub stems_dir: Option<PathBuf>,
+    /// Optional passive `VeriDAW Tap` witness file (`.vdawtap`) for zero-click GOLD proof.
+    pub tap_file: Option<PathBuf>,
 }
 
 /// Actionable readiness recommendation produced by [`preflight_ableton_project`].
@@ -53,9 +68,15 @@ pub struct AuditProjectRequest {
 pub enum PreflightRecommendation {
     /// Session is ready for direct offline audit.
     ReadyDirect,
+    /// Passive `VeriDAW Tap` witness detected: ready for zero-click GOLD proof.
+    ReadyTapGold,
+    /// Individual exported stems detected (`--stems-dir` or subfolder): ready for direct GOLD proof with zero DAW steps.
+    ReadyStemsGold,
+    /// Unfrozen MIDI/VST project without stems: ready for immediate zero-manipulation Structural DAW proof (SILVER/BRONZE).
+    ReadyStructuralDaw,
     /// Unconsolidated external audio clips can be resolved directly in RAM via `--resolve-external-samples`.
     ResolveExternalAuto,
-    /// Session is predominantly unfrozen MIDI/VST tracks; recommend freezing on a cloned copy before audit.
+    /// Legacy variant retained for enum compatibility.
     RecommendFreezeCopilot,
 }
 
@@ -83,6 +104,8 @@ pub struct PreflightReport {
     pub active_midi_events_unrolled: usize,
     pub master_duration_seconds: Option<f64>,
     pub unfrozen_midi_tracks_estimate: u32,
+    pub detected_stems_count: usize,
+    pub tap_witness_detected: bool,
     pub recommendation: PreflightRecommendation,
     pub message_fr: String,
     pub message_en: String,
@@ -144,15 +167,15 @@ fn collect_tracks_to_freeze(
             tracks_to_freeze.push(PreflightTrackAdvice {
                 track_name: tr.track_name.clone(),
                 reason: "internal_sequencer_no_clips",
-                tip_fr: "Séquenceur interne détecté (aucun clip MIDI sur la piste) : placez un clip MIDI vide sur la durée du morceau avant de faire clic droit → Geler la piste.".to_owned(),
-                tip_en: "Internal sequencer detected (no MIDI clips on timeline): place an empty MIDI clip spanning the song before choosing Freeze Track.".to_owned(),
+                tip_fr: "Séquenceur interne sans clip MIDI en timeline : éligible à la Preuve Structurelle DAW (ARGENT) sans manipulation, ou joignez des stems exportés / un témoin VeriDAW Tap pour viser l'OR.".to_owned(),
+                tip_en: "Internal sequencer (no MIDI timeline clips): eligible for Structural DAW Proof (SILVER) with no setup, or attach exported stems / VeriDAW Tap for GOLD.".to_owned(),
             });
         } else if tr.midi_clip_count > 0 && tr.active_device_count > 0 {
             tracks_to_freeze.push(PreflightTrackAdvice {
                 track_name: tr.track_name.clone(),
                 reason: "unfrozen_midi_synth",
-                tip_fr: "Piste instrument non gelée : faites clic droit → Geler la piste (sur une copie Enregistrer sous… pour conserver toutes vos automations VST).".to_owned(),
-                tip_en: "Unfrozen instrument track: right-click → Freeze Track (on a Save As… copy to keep all VST automations editable).".to_owned(),
+                tip_fr: "Piste synthé/VST MIDI : aucune manipulation requise pour l'ARGENT Structurel ; joignez un dossier stems/ ou un témoin VeriDAW Tap pour viser l'OR acoustique.".to_owned(),
+                tip_en: "MIDI/VST synth track: zero setup needed for Structural SILVER; attach an exported stems folder or VeriDAW Tap witness for acoustic GOLD.".to_owned(),
             });
         }
     }
@@ -164,6 +187,34 @@ pub fn preflight_ableton_project(
     project_dir: &Path,
     explicit_als: Option<&Path>,
     master_audio: Option<&Path>,
+) -> Result<PreflightReport, AuditorError> {
+    preflight_ableton_project_with_stems(project_dir, explicit_als, master_audio, None)
+}
+
+/// Executes fast read-only project diagnostics including optional `--stems-dir` discovery.
+pub fn preflight_ableton_project_with_stems(
+    project_dir: &Path,
+    explicit_als: Option<&Path>,
+    master_audio: Option<&Path>,
+    explicit_stems_dir: Option<&Path>,
+) -> Result<PreflightReport, AuditorError> {
+    preflight_ableton_project_with_inputs(
+        project_dir,
+        explicit_als,
+        master_audio,
+        explicit_stems_dir,
+        None,
+    )
+}
+
+/// Executes fast read-only project diagnostics including `--stems-dir` and `--tap-file` discovery.
+#[allow(clippy::too_many_lines)]
+pub fn preflight_ableton_project_with_inputs(
+    project_dir: &Path,
+    explicit_als: Option<&Path>,
+    master_audio: Option<&Path>,
+    explicit_stems_dir: Option<&Path>,
+    explicit_tap_file: Option<&Path>,
 ) -> Result<PreflightReport, AuditorError> {
     if !project_dir.is_dir() {
         return Err(AuditorError::InvalidProject(format!(
@@ -222,6 +273,10 @@ pub fn preflight_ableton_project(
     } else {
         u32::try_from(tracks_to_freeze.len()).unwrap_or(u32::MAX)
     };
+    let detected_stems_count =
+        collect_stem_files(project_dir, explicit_stems_dir, master_audio)?.len();
+    let tap_witness_detected =
+        discover_tap_witness_file(project_dir, explicit_tap_file, master_audio)?.is_some();
 
     let (
         recommendation,
@@ -237,6 +292,8 @@ pub fn preflight_ableton_project(
         consolidated,
         ext_resolvable,
         unfrozen_est,
+        detected_stems_count,
+        tap_witness_detected,
         &tracks_to_freeze,
         &internal_sequencer_tracks,
     );
@@ -254,6 +311,8 @@ pub fn preflight_ableton_project(
         active_midi_events_unrolled: parsed.session.local_midi_activity.len(),
         master_duration_seconds,
         unfrozen_midi_tracks_estimate: unfrozen_est,
+        detected_stems_count,
+        tap_witness_detected,
         recommendation,
         message_fr,
         message_en,
@@ -266,12 +325,15 @@ pub fn preflight_ableton_project(
     })
 }
 
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn classify_preflight(
     active_midi: u32,
     active_audio: u32,
     consolidated: usize,
     ext_resolvable: usize,
     unfrozen_est: u32,
+    detected_stems_count: usize,
+    tap_witness_detected: bool,
     tracks_to_freeze: &[PreflightTrackAdvice],
     internal_sequencer_tracks: &[String],
 ) -> (
@@ -288,45 +350,63 @@ fn classify_preflight(
     let dominant_unfrozen_synths = !tracks_to_freeze.is_empty()
         && unfrozen_est >= 2
         && u64::from(unfrozen_est) * 100 >= u64::from(total_active_tracks) * 35;
+
+    if tap_witness_detected && detected_stems_count < 2 {
+        let msg_fr = "Témoin VeriDAW Tap (.vdawtap) détecté — prêt pour la certification OR 0-clic sans manipulation !".to_owned();
+        let msg_en = "VeriDAW Tap witness (.vdawtap) detected — ready for 0-click GOLD certification with zero manipulation!".to_owned();
+        return (
+            PreflightRecommendation::ReadyTapGold,
+            msg_fr.clone(),
+            msg_en.clone(),
+            msg_fr,
+            msg_en,
+            vec!["Cliquez simplement sur « Analyser & Certifier » : votre témoin Master Bus suffit.".to_owned()],
+            vec!["Simply click \"Analyze & Certify\": your Master Bus witness covers all synth and Return tracks.".to_owned()],
+        );
+    }
+
+    if detected_stems_count >= 2 {
+        let msg_fr = format!(
+            "{detected_stems_count} stems exportés détectés — prêt pour la certification OR directe, zéro manipulation dans Ableton !"
+        );
+        let msg_en = format!(
+            "{detected_stems_count} exported stems detected — ready for direct GOLD certification with zero manipulation in Ableton!"
+        );
+        return (
+            PreflightRecommendation::ReadyStemsGold,
+            msg_fr.clone(),
+            msg_en.clone(),
+            msg_fr,
+            msg_en,
+            vec![
+                "Cliquez directement sur « Analyser & Certifier » : vos pistes et pistes Return seront vérifiées telles quelles.".to_owned(),
+            ],
+            vec![
+                "Click \"Analyze & Certify\" directly: your track and return stems will be verified as-is.".to_owned(),
+            ],
+        );
+    }
+
     if !internal_sequencer_tracks.is_empty()
         || dominant_unfrozen_synths
         || (active_midi > active_audio.saturating_mul(2) && available_audio < active_midi as usize)
     {
-        let mut steps_fr = vec![
-            "Dans Ableton Live, faites Fichier → Enregistrer le Set Live sous… pour créer une copie dédiée (vos automations VST d'origine restent 100 % intactes).".to_owned(),
-        ];
-        let mut steps_en = vec![
-            "In Ableton Live, choose File → Save Live Set As… to work on a copy (keeping all original VST automations editable).".to_owned(),
-        ];
-        if !internal_sequencer_tracks.is_empty() {
-            steps_fr.push(format!(
-                "Piste(s) à séquenceur interne détectée(s) ({}) : ajoutez un clip MIDI vide sur la durée du morceau avant de geler pour éviter un export silencieux.",
-                internal_sequencer_tracks.join(", ")
-            ));
-            steps_en.push(format!(
-                "Internal-sequencer track(s) detected ({}): add an empty MIDI clip across the song timeline before freezing so the freeze audio is not silent.",
-                internal_sequencer_tracks.join(", ")
-            ));
-        }
-        steps_fr.push(format!(
-            "Faites clic droit → Geler la piste sur les {} piste(s) instrument listée(s), puis sauvegardez (Ctrl+S).",
-            tracks_to_freeze.len().max(unfrozen_est as usize)
-        ));
-        steps_en.push(format!(
-            "Right-click → Freeze Track on the {} listed instrument track(s), then save (Ctrl+S / Cmd+S).",
-            tracks_to_freeze.len().max(unfrozen_est as usize)
-        ));
-
         let summary_fr = format!(
-            "{} piste(s) instrument à geler dans Ableton Live avant la certification maximale (aucun risque pour votre session actuelle).",
-            tracks_to_freeze.len().max(unfrozen_est as usize)
+            "Projet Ableton prêt ({unfrozen_est} piste(s) synthé/MIDI) — certification Structurelle (Preuve de Composition DAW / ARGENT) immédiate sans aucune manipulation dans Ableton."
         );
         let summary_en = format!(
-            "{} instrument track(s) should be frozen in Ableton Live before top-tier certification (your current session remains untouched).",
-            tracks_to_freeze.len().max(unfrozen_est as usize)
+            "Ableton project ready ({unfrozen_est} MIDI/synth track(s)) — immediate Structural DAW Composition Proof (SILVER) with zero manipulation in Ableton."
         );
+        let steps_fr = vec![
+            "Aucune manipulation requise dans Ableton Live : cliquez directement sur « Analyser & Certifier » pour obtenir votre Preuve Structurelle DAW (ARGENT / BRONZE).".to_owned(),
+            "Optionnel pour viser l'OR acoustique : placez un sous-dossier de stems exportés (stems/) dans votre dossier projet.".to_owned(),
+        ];
+        let steps_en = vec![
+            "Zero manipulation required in Ableton Live: click \"Analyze & Certify\" right away for an immediate Structural DAW Proof (SILVER / BRONZE).".to_owned(),
+            "Optional to qualify for acoustic GOLD: include an exported stems folder (stems/) inside your project directory.".to_owned(),
+        ];
         (
-            PreflightRecommendation::RecommendFreezeCopilot,
+            PreflightRecommendation::ReadyStructuralDaw,
             summary_fr.clone(),
             summary_en.clone(),
             summary_fr,
@@ -368,7 +448,18 @@ fn classify_preflight(
     }
 }
 
+struct AlignmentMetrics {
+    r_global_correlation: f64,
+    band_correlations: BandCorrelations,
+    log_rms_r_global: Option<f64>,
+    log_rms_band_correlations: Option<BandCorrelations>,
+    stem_split_forensics: Option<StemSplitForensics>,
+    exported_stems_count: u32,
+    midi_onset_correlation: Option<f64>,
+}
+
 /// Executes the complete offline local extraction pipeline and outputs a zero-knowledge [`ForensicDigest`].
+#[allow(clippy::too_many_lines)]
 pub fn audit_ableton_project(
     req: &AuditProjectRequest,
 ) -> Result<AuditProjectOutput, AuditorError> {
@@ -405,24 +496,84 @@ pub fn audit_ableton_project(
     let master_spectral_telemetry = compute_latent_spectral_telemetry(&master_decoded)?;
     let perceptual_fingerprint = compute_perceptual_fingerprint(&master_decoded).ok();
 
-    let (sample_analysis, alignment_refs, external_fragments) = analyze_local_and_external_samples(
-        req,
-        &local_sample_assets,
-        &external_sample_refs,
-        &source,
+    let (mut sample_analysis, alignment_refs, mut external_fragments) =
+        analyze_local_and_external_samples(
+            req,
+            &local_sample_assets,
+            &external_sample_refs,
+            &source,
+        )?;
+
+    let stem_paths = collect_stem_files(
+        &req.project_dir,
+        req.stems_dir.as_deref(),
+        Some(&req.master_audio),
     )?;
-    let (r_global_correlation, band_correlations, stem_split_forensics) = compute_alignment(
+    let tap_witness_path = discover_tap_witness_file(
+        &req.project_dir,
+        req.tap_file.as_deref(),
+        Some(&req.master_audio),
+    )?;
+    let (
+        tap_witness_present,
+        tap_playhead_continuity_ratio,
+        tap_witness_blake3,
+        tap_r_global,
+        tap_band_correlations,
+    ) = if let Some(tap_path) = tap_witness_path {
+        let tap_bytes = read_file_bytes(&tap_path)?;
+        if tap_bytes.len() > 64 * 1024 {
+            return Err(AuditorError::InvalidProject(format!(
+                ".vdawtap file exceeds 64 KiB cap: {}",
+                tap_path.display()
+            )));
+        }
+        let witness: MasterTapWitness = serde_json::from_slice(&tap_bytes).map_err(|err| {
+            AuditorError::InvalidProject(format!(
+                "invalid .vdawtap witness {}: {err}",
+                tap_path.display()
+            ))
+        })?;
+        witness.validate()?;
+        let witness_hash = witness.canonical_witness_blake3()?;
+        let (r_tap, bands_tap) = verify_master_against_tap_witness(
+            &master_mono,
+            master_decoded.format.sample_rate_hz,
+            &witness,
+        )?;
+        (
+            true,
+            Some(witness.daw_playhead_continuity_ratio),
+            Some(witness_hash),
+            Some(r_tap),
+            Some(bands_tap),
+        )
+    } else {
+        (false, None, None, None, None)
+    };
+
+    let metrics = compute_stems_or_session_alignment(
+        &stem_paths,
         &master_mono,
         master_decoded.format.sample_rate_hz,
         &session,
+        &mut sample_analysis,
+        &mut external_fragments,
         &alignment_refs,
-        &sample_analysis.assets_by_path,
         master_volume_linear,
         &master_volume_automation,
     )?;
 
-    let structural_indicators =
-        build_structural_indicators(&session, &sample_analysis, stem_split_forensics);
+    let mut structural_indicators = build_structural_indicators(
+        &session,
+        &sample_analysis,
+        metrics.stem_split_forensics,
+        metrics.exported_stems_count,
+        metrics.midi_onset_correlation,
+    );
+    structural_indicators.tap_witness_present = tap_witness_present;
+    structural_indicators.tap_playhead_continuity_ratio = tap_playhead_continuity_ratio;
+    structural_indicators.tap_witness_blake3 = tap_witness_blake3;
 
     let digest = ForensicDigest {
         schema_version: FORENSIC_SCHEMA_VERSION.to_owned(),
@@ -440,12 +591,16 @@ pub fn audit_ableton_project(
         host_version_minor: session.host_metadata.minor_version,
         plugin_classification,
         unclassified_plugin_uids,
-        r_global_correlation,
-        band_correlations,
+        r_global_correlation: metrics.r_global_correlation,
+        band_correlations: metrics.band_correlations,
         structural_indicators,
         master_spectral_telemetry,
         long_sample_telemetries: sample_analysis.long_entries,
         perceptual_fingerprint,
+        log_rms_r_global: metrics.log_rms_r_global,
+        log_rms_band_correlations: metrics.log_rms_band_correlations,
+        tap_r_global,
+        tap_band_correlations,
     };
 
     digest.validate()?;
@@ -555,6 +710,103 @@ struct SampleAnalysisSummary {
     recorded_energy_ratio: f64,
     freeze_energy_ratio: f64,
     imported_energy_ratio: f64,
+}
+
+fn collect_stem_files(
+    project_dir: &Path,
+    explicit_stems_dir: Option<&Path>,
+    master_audio: Option<&Path>,
+) -> Result<Vec<PathBuf>, AuditorError> {
+    let target_dir = if let Some(dir) = explicit_stems_dir {
+        if !dir.is_dir() {
+            return Err(AuditorError::InvalidProject(format!(
+                "explicit --stems-dir does not exist: {}",
+                dir.display()
+            )));
+        }
+        Some(dir.to_path_buf())
+    } else {
+        AUTO_STEM_SUBDIRS
+            .iter()
+            .map(|sub| project_dir.join(sub))
+            .find(|cand| cand.is_dir())
+    };
+    let Some(dir) = target_dir else {
+        return Ok(Vec::new());
+    };
+    let master_canon = master_audio.and_then(|p| fs::canonicalize(p).ok());
+    let mut files: Vec<PathBuf> = fs::read_dir(&dir)
+        .map_err(|err| AuditorError::Io(format!("read_dir({}): {err}", dir.display())))?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|p| p.is_file() && has_allowed_audio_extension(p))
+        .filter(|p| {
+            let name_low = p
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if name_low.contains("master") {
+                return false;
+            }
+            if let (Some(mc), Ok(pc)) = (&master_canon, fs::canonicalize(p))
+                && &pc == mc
+            {
+                return false;
+            }
+            true
+        })
+        .collect();
+    files.sort();
+    if files.len() > MAX_EXPORTED_STEMS {
+        files.truncate(MAX_EXPORTED_STEMS);
+    }
+    Ok(files)
+}
+
+fn discover_tap_witness_file(
+    project_dir: &Path,
+    explicit_tap_file: Option<&Path>,
+    master_audio: Option<&Path>,
+) -> Result<Option<PathBuf>, AuditorError> {
+    if let Some(path) = explicit_tap_file {
+        if !path.is_file() {
+            return Err(AuditorError::InvalidProject(format!(
+                "explicit --tap-file does not exist: {}",
+                path.display()
+            )));
+        }
+        return Ok(Some(path.to_path_buf()));
+    }
+
+    let mut search_dirs = vec![project_dir.to_path_buf()];
+    if let Some(master_parent) = master_audio.and_then(|p| p.parent())
+        && master_parent.is_dir()
+        && master_parent != project_dir
+    {
+        search_dirs.push(master_parent.to_path_buf());
+    }
+
+    for dir in search_dirs {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut cands: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.extension()
+                        .and_then(|s| s.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("vdawtap"))
+            })
+            .collect();
+        cands.sort();
+        if let Some(found) = cands.into_iter().next() {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
 }
 
 fn has_allowed_audio_extension(path: &Path) -> bool {
@@ -838,6 +1090,147 @@ fn analyze_local_and_external_samples<'a>(
     Ok(state.into_summary())
 }
 
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn compute_stems_or_session_alignment(
+    stem_paths: &[PathBuf],
+    master_mono: &[f64],
+    master_sample_rate_hz: u32,
+    session: &forensic_types::NormalizedSession,
+    sample_analysis: &mut SampleAnalysisSummary,
+    external_fragments: &mut Vec<String>,
+    alignment_refs: &[ClipAlignmentRef<'_>],
+    master_volume_linear: f64,
+    master_volume_automation: &[(f64, f64)],
+) -> Result<AlignmentMetrics, AuditorError> {
+    if stem_paths.len() >= 2 {
+        let mut stem_assets = Vec::with_capacity(stem_paths.len());
+        let mut seen_long_ids: BTreeSet<Blake3Hex> = sample_analysis
+            .long_entries
+            .iter()
+            .map(|e| e.sample_id_blake3.clone())
+            .collect();
+        let mut acc = SampleInspectionAcc {
+            long_entries: &mut sample_analysis.long_entries,
+            seen_long_ids: &mut seen_long_ids,
+            valid_bwf_recorded_count: sample_analysis.valid_bwf_recorded_count,
+            preexisting_c2pa_generative_detected: sample_analysis
+                .preexisting_c2pa_generative_detected,
+        };
+        let mut stem_energy = 0.0_f64;
+        for stem_path in stem_paths {
+            if let Some(stem_name) = stem_path.file_stem().and_then(|s| s.to_str())
+                && stem_name.len() >= 5
+            {
+                external_fragments.push(stem_name.to_owned());
+            }
+            if fs::metadata(stem_path).is_ok_and(|m| m.len() <= MAX_EXTERNAL_SAMPLE_BYTES)
+                && let Ok(raw_bytes) = read_file_bytes(stem_path)
+            {
+                let rel_key = stem_path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("stem.wav")
+                    .to_ascii_lowercase();
+                let mut id_hasher = Sha256::new();
+                id_hasher.update(rel_key.as_bytes());
+                id_hasher.update(&raw_bytes);
+                let sample_id = Blake3Hex::from_bytes(id_hasher.finalize().into());
+                if let Some(cached) = inspect_cached_audio(
+                    &raw_bytes,
+                    &sample_id,
+                    SampleCategory::ProcessedFreeze,
+                    &mut acc,
+                )? {
+                    stem_energy += cached.rms_sq * cached.duration_seconds.max(0.0);
+                    stem_assets.push(cached);
+                }
+            }
+        }
+        sample_analysis.valid_bwf_recorded_count = acc.valid_bwf_recorded_count;
+        sample_analysis.preexisting_c2pa_generative_detected =
+            acc.preexisting_c2pa_generative_detected;
+        sample_analysis
+            .long_entries
+            .sort_by(|a, b| a.sample_id_blake3.cmp(&b.sample_id_blake3));
+
+        if stem_assets.len() >= 2 {
+            if stem_energy > 0.0 && sample_analysis.freeze_energy_ratio < 0.01 {
+                sample_analysis.freeze_energy_ratio = 1.0;
+                sample_analysis.recorded_energy_ratio = 0.0;
+                sample_analysis.imported_energy_ratio = 0.0;
+            }
+            let mut stem_clips = Vec::with_capacity(stem_assets.len());
+            for cached in &stem_assets {
+                let end_beat =
+                    seconds_to_beats(&session.tempo_automation, cached.duration_seconds)?;
+                if end_beat > 0.0 {
+                    stem_clips.push(ArrangementAudioClip {
+                        mono_samples: &cached.mono_samples,
+                        sample_rate_hz: cached.sample_rate_hz,
+                        start_beat: 0.0,
+                        end_beat,
+                        sample_offset_seconds: 0.0,
+                        track_gain_linear: 1.0,
+                        volume_automation: &[],
+                        warp_markers: &[],
+                        is_warped: false,
+                        loop_on: false,
+                        loop_start_beat: 0.0,
+                        loop_end_beat: 0.0,
+                        start_relative_beat: 0.0,
+                    });
+                }
+            }
+            let dual = compute_master_arrangement_correlations_dual(
+                master_mono,
+                master_sample_rate_hz,
+                &session.tempo_automation,
+                &stem_clips,
+                &[],
+                1.0,
+                &[],
+            )?;
+            let stem_split_forensics = analyze_stem_split_forensics(
+                master_mono,
+                master_sample_rate_hz,
+                &session.tempo_automation,
+                &stem_clips,
+                dual.linear_bands.optimal_lag_seconds,
+            )?;
+            return Ok(AlignmentMetrics {
+                r_global_correlation: dual.linear_r_global,
+                band_correlations: dual.linear_bands,
+                log_rms_r_global: Some(dual.log_rms_r_global),
+                log_rms_band_correlations: Some(dual.log_rms_bands),
+                stem_split_forensics,
+                exported_stems_count: u32::try_from(stem_assets.len()).unwrap_or(u32::MAX),
+                midi_onset_correlation: None,
+            });
+        }
+    }
+
+    let mut metrics = compute_alignment(
+        master_mono,
+        master_sample_rate_hz,
+        session,
+        alignment_refs,
+        &sample_analysis.assets_by_path,
+        master_volume_linear,
+        master_volume_automation,
+    )?;
+    metrics.midi_onset_correlation = if session.local_midi_activity.is_empty() {
+        None
+    } else {
+        compute_midi_onset_master_correlation(
+            master_mono,
+            master_sample_rate_hz,
+            &session.tempo_automation,
+            &session.local_midi_activity,
+        )?
+    };
+    Ok(metrics)
+}
+
 fn compute_alignment(
     master_mono: &[f64],
     master_sample_rate_hz: u32,
@@ -846,14 +1239,7 @@ fn compute_alignment(
     assets_by_path: &HashMap<String, CachedAudioAsset>,
     master_volume_linear: f64,
     master_volume_automation: &[(f64, f64)],
-) -> Result<
-    (
-        f64,
-        forensic_types::BandCorrelations,
-        Option<StemSplitForensics>,
-    ),
-    AuditorError,
-> {
+) -> Result<AlignmentMetrics, AuditorError> {
     let mut clips = Vec::new();
     for asset in alignment_refs {
         if let Some(cached) = assets_by_path.get(&asset.cache_key) {
@@ -874,7 +1260,7 @@ fn compute_alignment(
             });
         }
     }
-    let (r_global, bands) = compute_master_arrangement_correlation_with_master_automation(
+    let dual = compute_master_arrangement_correlations_dual(
         master_mono,
         master_sample_rate_hz,
         &session.tempo_automation,
@@ -888,9 +1274,22 @@ fn compute_alignment(
         master_sample_rate_hz,
         &session.tempo_automation,
         &clips,
-        bands.optimal_lag_seconds,
+        dual.linear_bands.optimal_lag_seconds,
     )?;
-    Ok((r_global, bands, stem_split_forensics))
+    let (log_rms_r_global, log_rms_band_correlations) = if clips.is_empty() {
+        (None, None)
+    } else {
+        (Some(dual.log_rms_r_global), Some(dual.log_rms_bands))
+    };
+    Ok(AlignmentMetrics {
+        r_global_correlation: dual.linear_r_global,
+        band_correlations: dual.linear_bands,
+        log_rms_r_global,
+        log_rms_band_correlations,
+        stem_split_forensics,
+        exported_stems_count: 0,
+        midi_onset_correlation: None,
+    })
 }
 
 fn compute_max_single_step_note_surge_ratio(
@@ -918,6 +1317,8 @@ fn build_structural_indicators(
     session: &forensic_types::NormalizedSession,
     samples: &SampleAnalysisSummary,
     stem_split_forensics: Option<StemSplitForensics>,
+    exported_stems_count: u32,
+    midi_onset_correlation: Option<f64>,
 ) -> StructuralIndicators {
     let backup_snapshots_only =
         &session.backup_chronology[..session.backup_chronology.len().saturating_sub(1)];
@@ -955,10 +1356,8 @@ fn build_structural_indicators(
         0
     };
 
-    let backup_max_single_step_note_surge_ratio = compute_max_single_step_note_surge_ratio(
-        backup_snapshot_count,
-        &session.backup_chronology,
-    );
+    let backup_max_single_step_note_surge_ratio =
+        compute_max_single_step_note_surge_ratio(backup_snapshot_count, &session.backup_chronology);
 
     let mut active_midi_tracks = 0_u32;
     let mut active_audio_tracks = 0_u32;
@@ -1010,6 +1409,11 @@ fn build_structural_indicators(
         backup_min_pointee_continuity,
         stem_split_forensics,
         backup_max_single_step_note_surge_ratio,
+        exported_stems_count,
+        midi_onset_correlation,
+        tap_witness_present: false,
+        tap_playhead_continuity_ratio: None,
+        tap_witness_blake3: None,
     }
 }
 

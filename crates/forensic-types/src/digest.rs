@@ -75,6 +75,11 @@ fn is_zero_u16(v: &u16) -> bool {
     *v == 0
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 /// Aggregated plugin classification counts against the salted `plugins_registry`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginClassificationSummary {
@@ -213,6 +218,21 @@ pub struct StructuralIndicators {
     /// Maximum fraction `[0.0, 1.0]` of final MIDI notes appearing in a single backup transition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backup_max_single_step_note_surge_ratio: Option<f64>,
+    /// Number of exported individual DAW stems (`--stems-dir` or browser folder) evaluated.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub exported_stems_count: u32,
+    /// Rhythmic/envelope MIDI-onset-vs-Master correlation (`[-1.0, 1.0]`) for zero-manipulation DAW proof.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub midi_onset_correlation: Option<f64>,
+    /// Whether a `VeriDAW Tap` passive master-bus witness (`.vdawtap`) was supplied and checked.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub tap_witness_present: bool,
+    /// Transport playhead continuity ratio `[0.0, 1.0]` reported by the passive DAW tap plugin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tap_playhead_continuity_ratio: Option<f64>,
+    /// Canonical `BLAKE3` commitment over the verified `.vdawtap` witness document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tap_witness_blake3: Option<Blake3Hex>,
 }
 
 impl StructuralIndicators {
@@ -252,6 +272,20 @@ impl StructuralIndicators {
         {
             return Err(ForensicTypeError::NonFiniteFloat {
                 field: "StructuralIndicators.backup_max_single_step_note_surge_ratio",
+            });
+        }
+        if let Some(midi_onset) = self.midi_onset_correlation
+            && !midi_onset.is_finite()
+        {
+            return Err(ForensicTypeError::NonFiniteFloat {
+                field: "StructuralIndicators.midi_onset_correlation",
+            });
+        }
+        if let Some(cont) = self.tap_playhead_continuity_ratio
+            && (!cont.is_finite() || !(0.0..=1.0).contains(&cont))
+        {
+            return Err(ForensicTypeError::InvalidTapWitness {
+                reason: "tap_playhead_continuity_ratio out of [0.0, 1.0]",
             });
         }
         Ok(())
@@ -308,6 +342,18 @@ pub struct ForensicDigest {
     /// Optional transcoding-resilient perceptual audio fingerprint for lossy stream matching.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub perceptual_fingerprint: Option<PerceptualAudioFingerprint>,
+    /// Optional mastering-resilient log-RMS global correlation (`[-1.0, 1.0]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log_rms_r_global: Option<f64>,
+    /// Optional mastering-resilient log-RMS per-band correlations (`20-150`, `150-4000`, `4000-16000 Hz`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log_rms_band_correlations: Option<BandCorrelations>,
+    /// Optional correlation `[0.0..1.0]` against a passive `VeriDAW Tap` master-bus witness.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tap_r_global: Option<f64>,
+    /// Optional per-band correlations against a passive `VeriDAW Tap` master-bus witness.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tap_band_correlations: Option<BandCorrelations>,
 }
 
 impl ForensicDigest {
@@ -333,6 +379,26 @@ impl ForensicDigest {
         }
         if let Some(fp) = &self.perceptual_fingerprint {
             fp.validate()?;
+        }
+        if let Some(log_r) = self.log_rms_r_global
+            && !log_r.is_finite()
+        {
+            return Err(ForensicTypeError::NonFiniteFloat {
+                field: "ForensicDigest.log_rms_r_global",
+            });
+        }
+        if let Some(log_bands) = &self.log_rms_band_correlations {
+            log_bands.validate()?;
+        }
+        if let Some(tap_r) = self.tap_r_global
+            && !tap_r.is_finite()
+        {
+            return Err(ForensicTypeError::NonFiniteFloat {
+                field: "ForensicDigest.tap_r_global",
+            });
+        }
+        if let Some(tap_bands) = &self.tap_band_correlations {
+            tap_bands.validate()?;
         }
         Ok(())
     }
@@ -382,6 +448,14 @@ impl ForensicDigest {
             linear_sum_residual_db_q64: i64,
             mean_cross_stem_bleed_q64: i64,
             stem_split_suspicion_score_q64: i64,
+        }
+
+        #[derive(Serialize)]
+        struct ReproBandCorrelations {
+            band1: i64,
+            band2: i64,
+            band3: i64,
+            optimal_lag: i64,
         }
 
         #[derive(Serialize)]
@@ -456,6 +530,24 @@ impl ForensicDigest {
             stem_split_forensics: Option<ReproStemSplit>,
             #[serde(skip_serializing_if = "Option::is_none")]
             backup_max_single_step_note_surge_ratio_q64: Option<i64>,
+            #[serde(skip_serializing_if = "is_zero_u32")]
+            exported_stems_count: u32,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            midi_onset_correlation_q64: Option<i64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            log_rms_r_global_q64: Option<i64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            log_rms_band_correlations: Option<ReproBandCorrelations>,
+            #[serde(skip_serializing_if = "is_false")]
+            tap_witness_present: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            tap_playhead_continuity_ratio_q64: Option<i64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            tap_witness_blake3: Option<&'a Blake3Hex>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            tap_r_global_q64: Option<i64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            tap_band_correlations: Option<ReproBandCorrelations>,
             master_spectral_telemetry: ReproTelemetry,
             long_sample_telemetries: Vec<ReproLongSample<'a>>,
             perceptual_fingerprint: Option<&'a PerceptualAudioFingerprint>,
@@ -559,6 +651,29 @@ impl ForensicDigest {
             backup_max_single_step_note_surge_ratio_q64: ind
                 .backup_max_single_step_note_surge_ratio
                 .map(q64),
+            exported_stems_count: ind.exported_stems_count,
+            midi_onset_correlation_q64: ind.midi_onset_correlation.map(q64),
+            log_rms_r_global_q64: self.log_rms_r_global.map(q64),
+            log_rms_band_correlations: self.log_rms_band_correlations.as_ref().map(|b| {
+                ReproBandCorrelations {
+                    band1: q64(b.band1_low_20_150hz),
+                    band2: q64(b.band2_mid_150_4000hz),
+                    band3: q64(b.band3_high_4000_16000hz),
+                    optimal_lag: q64(b.optimal_lag_seconds),
+                }
+            }),
+            tap_witness_present: ind.tap_witness_present,
+            tap_playhead_continuity_ratio_q64: ind.tap_playhead_continuity_ratio.map(q64),
+            tap_witness_blake3: ind.tap_witness_blake3.as_ref(),
+            tap_r_global_q64: self.tap_r_global.map(q64),
+            tap_band_correlations: self.tap_band_correlations.as_ref().map(|b| {
+                ReproBandCorrelations {
+                    band1: q64(b.band1_low_20_150hz),
+                    band2: q64(b.band2_mid_150_4000hz),
+                    band3: q64(b.band3_high_4000_16000hz),
+                    optimal_lag: q64(b.optimal_lag_seconds),
+                }
+            }),
             master_spectral_telemetry: ReproTelemetry(
                 self.master_spectral_telemetry.to_scalar_array().map(q32),
             ),

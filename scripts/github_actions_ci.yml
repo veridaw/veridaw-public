@@ -1,0 +1,45 @@
+name: VeriDAW Public CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  rust-workspace:
+    name: Rust Format, Clippy & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust 1.85+ with clippy, rustfmt and wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy all targets
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run workspace unit & integration tests (incl. airgap & OPSEC gates)
+        run: cargo test --workspace
+      - name: Check wasm32-unknown-unknown compilation
+        run: cargo check -p wasm-verifier --target wasm32-unknown-unknown
+
+  web-static-syntax:
+    name: Web Static JS Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax check static frontend
+        run: |
+          node --check web-static/app.js
+          node --check web-static/i18n.js

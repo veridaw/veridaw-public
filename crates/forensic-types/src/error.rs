@@ -42,6 +42,10 @@ pub enum ForensicTypeError {
     #[error("invalid perceptual audio fingerprint: {reason}")]
     InvalidPerceptualFingerprint { reason: &'static str },
 
+    /// Passive `VeriDAW Tap` witness failed structural, size, or digest verification.
+    #[error("invalid tap witness: {reason}")]
+    InvalidTapWitness { reason: &'static str },
+
     /// Canonical JSON serialization failed or encountered a non-finite number.
     #[error("canonical JSON serialization failed: {0}")]
     CanonicalJson(#[from] serde_json::Error),

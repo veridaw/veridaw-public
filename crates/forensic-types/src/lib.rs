@@ -10,6 +10,7 @@ pub mod error;
 pub mod registry;
 pub mod session;
 pub mod spectral;
+pub mod tap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -37,6 +38,9 @@ pub use session::{
     WarpMarkerPoint,
 };
 pub use spectral::LatentSpectralTelemetry;
+pub use tap::{
+    MAX_TAP_ENVELOPE_BINS, MAX_TAP_WITNESS_JSON_BYTES, MasterTapWitness, TAP_WITNESS_SCHEMA_VERSION,
+};
 
 /// Canonical C2PA assertion label reserved for official `VeriDAW` audits.
 pub const C2PA_AUDIT_ASSERTION_LABEL: &str = "org.veridaw.audit";
@@ -452,6 +456,11 @@ mod tests {
                 stem_split_suspicion_score: 0.05,
             }),
             backup_max_single_step_note_surge_ratio: Some(0.28),
+            exported_stems_count: 0,
+            midi_onset_correlation: None,
+            tap_witness_present: false,
+            tap_playhead_continuity_ratio: None,
+            tap_witness_blake3: None,
         }
     }
 
@@ -512,6 +521,10 @@ mod tests {
                 frame_count: 4,
                 bit_blocks_hex: "deadbeef01020304aabbccdd11223344".to_owned(),
             }),
+            log_rms_r_global: None,
+            log_rms_band_correlations: None,
+            tap_r_global: None,
+            tap_band_correlations: None,
         }
     }
 
@@ -980,5 +993,70 @@ mod tests {
         assert_eq!(legacy_payload.craft_designation, None);
         let reserialized = to_canonical_json_string(&legacy_payload).expect("re-serialize");
         assert!(!reserialized.contains("craft_designation"));
+    }
+
+    #[test]
+    fn master_tap_witness_validates_rejects_tamper_and_keeps_v1_repro_core_unchanged() {
+        let base_digest = sample_digest();
+        let before_repro = base_digest.reproducible_core_blake3().expect("base repro");
+        let ser_base = to_canonical_json_string(&base_digest).expect("ser base");
+        assert!(!ser_base.contains("tap_witness_present"));
+        assert!(!ser_base.contains("tap_r_global"));
+        assert_eq!(
+            serde_json::to_string(&ScoringProfile::MasterTapWitness).expect("profile"),
+            "\"master_tap_witness\""
+        );
+
+        let mut witness = MasterTapWitness {
+            schema_version: TAP_WITNESS_SCHEMA_VERSION.to_owned(),
+            host_app: "Ableton Live".to_owned(),
+            plugin_format: "VST3".to_owned(),
+            session_nonce_hex: "11".repeat(32),
+            sample_rate_hz: 48_000,
+            duration_sec: 120.0,
+            render_mode: "offline_bounce".to_owned(),
+            bpm_min: 126.0,
+            bpm_max: 126.0,
+            beat_span_total: 252.0,
+            daw_playhead_continuity_ratio: 1.0,
+            window_sec: 4.0,
+            quantized_pcm_root_blake3: Blake3Hex::from_bytes([0x44; 32]),
+            window_rms_db: vec![-12.5, -10.2, -9.8],
+            band1_log_rms: vec![-14.0, -13.1, -12.8],
+            band2_log_rms: vec![-11.2, -10.5, -10.0],
+            band3_log_rms: vec![-16.4, -15.8, -15.1],
+            envelope_digest_blake3: Blake3Hex::from_bytes([0x00; 32]),
+        };
+        witness.envelope_digest_blake3 = witness
+            .compute_envelope_digest_blake3()
+            .expect("compute digest");
+        witness.validate().expect("valid tap witness");
+        assert_eq!(
+            before_repro,
+            base_digest.reproducible_core_blake3().expect("unchanged")
+        );
+
+        let mut tampered = witness.clone();
+        tampered.band2_log_rms[1] = -3.0;
+        assert!(tampered.validate().is_err());
+
+        let mut tap_digest = base_digest.clone();
+        tap_digest.structural_indicators.tap_witness_present = true;
+        tap_digest
+            .structural_indicators
+            .tap_playhead_continuity_ratio = Some(1.0);
+        tap_digest.structural_indicators.tap_witness_blake3 =
+            Some(witness.canonical_witness_blake3().expect("witness blake3"));
+        tap_digest.tap_r_global = Some(0.96);
+        tap_digest.tap_band_correlations = Some(BandCorrelations {
+            band1_low_20_150hz: 0.94,
+            band2_mid_150_4000hz: 0.97,
+            band3_high_4000_16000hz: 0.95,
+            optimal_lag_seconds: 0.0,
+        });
+        assert_ne!(
+            before_repro,
+            tap_digest.reproducible_core_blake3().expect("tap repro")
+        );
     }
 }

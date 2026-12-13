@@ -622,6 +622,7 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "time",
+ "veridaw-tap-dsp",
  "wasm-verifier",
 ]
 
@@ -3314,6 +3315,16 @@ dependencies = [
  "js-sys",
  "serde_core",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "veridaw-tap-dsp"
+version = "0.1.0"
+dependencies = [
+ "dsp-extractor",
+ "forensic-types",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

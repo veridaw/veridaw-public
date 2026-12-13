@@ -1291,8 +1291,13 @@ fn anti_cheat_captures_midi_feeder_aux_muted_and_backup_deleted_plugins_and_grid
         fallback_mtime_utc: Some(1_796_800_000),
     }];
     let source = InMemoryProjectSource::new();
-    let session = parse_project(&gzip_compress(ANTI_CHEAT_MAIN_XML), 1_796_803_600, &backups, &source)
-        .expect("parse anti-cheat project");
+    let session = parse_project(
+        &gzip_compress(ANTI_CHEAT_MAIN_XML),
+        1_796_803_600,
+        &backups,
+        &source,
+    )
+    .expect("parse anti-cheat project");
 
     let active_uids: Vec<&str> = session
         .active_plugins

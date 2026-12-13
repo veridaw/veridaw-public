@@ -1,0 +1,19 @@
+[package]
+name = "veridaw-tap-dsp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license-file.workspace = true
+homepage.workspace = true
+repository.workspace = true
+description = "Cross-DAW (VST3/AU/CLAP/M4L) zero-click passive master-bus witness recorder for VeriDAW Tap."
+
+[lints]
+workspace = true
+
+[dependencies]
+dsp-extractor = { path = "../dsp-extractor" }
+forensic-types = { path = "../forensic-types" }
+serde_json.workspace = true
+thiserror.workspace = true

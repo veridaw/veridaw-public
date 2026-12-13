@@ -6,8 +6,8 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use fips205::slh_dsa_sha2_128s::PublicKey as SlhPublicKey;
 use fips205::traits::{SerDes as _, Verifier as _};
 use forensic_types::{
-    ActivePluginSignature, Blake3Hex, Ed25519PublicKeyHex, Ed25519SignatureHex,
-    NormalizedSession, PQ_ALGORITHM_SLH_DSA_SHA2_128S, PQ_CTX_CERTIFICATE_V1, PQ_CTX_REGISTRY_V1,
+    ActivePluginSignature, Blake3Hex, Ed25519PublicKeyHex, Ed25519SignatureHex, NormalizedSession,
+    PQ_ALGORITHM_SLH_DSA_SHA2_128S, PQ_CTX_CERTIFICATE_V1, PQ_CTX_REGISTRY_V1,
     PQ_CTX_REVOCATION_INDEX_V1, PluginClass, PluginClassificationSummary, SignedCertificateRecord,
     SignedPluginsRegistry, SlhDsaPublicKeyHex, SlhDsaSignatureHex, StaticRevocationIndex,
     TrackKind, compute_salted_plugin_hash,

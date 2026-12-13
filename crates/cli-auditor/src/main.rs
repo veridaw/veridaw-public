@@ -11,7 +11,7 @@ use cli_auditor::atomic_io::{read_file_bytes, write_file_atomic};
 use cli_auditor::c2pa_seal::{inspect_sealed_audio, seal_master_with_c2pa};
 use cli_auditor::error::AuditorError;
 use cli_auditor::pipeline::{
-    AuditProjectRequest, audit_ableton_project, preflight_ableton_project,
+    AuditProjectRequest, audit_ableton_project, preflight_ableton_project_with_inputs,
 };
 use cli_auditor::registry_loader::{pinned_authority_pubkey, verify_revocation_index};
 use cli_auditor::run_smoke_test;
@@ -65,6 +65,10 @@ enum Command {
         als: Option<PathBuf>,
         #[arg(long)]
         master: Option<PathBuf>,
+        #[arg(long)]
+        stems_dir: Option<PathBuf>,
+        #[arg(long)]
+        tap_file: Option<PathBuf>,
     },
     /// Extracts a strictly offline zero-knowledge `ForensicDigest` (~15 KiB JSON) from an Ableton project.
     Audit {
@@ -82,6 +86,10 @@ enum Command {
         authority_pubkey: Option<String>,
         #[arg(long, default_value_t = false)]
         resolve_external_samples: bool,
+        #[arg(long)]
+        stems_dir: Option<PathBuf>,
+        #[arg(long)]
+        tap_file: Option<PathBuf>,
     },
     /// Seals a verified `SignedCertificateRecord` into a lossless Master WAV/FLAC via C2PA JUMBF (`org.veridaw.audit`).
     Seal {
@@ -147,15 +155,23 @@ fn parse_optional_pubkey(raw: Option<String>) -> Result<Option<Ed25519PublicKeyH
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn run_command(command: Command) -> Result<(), AuditorError> {
     match command {
         Command::Preflight {
             project_dir,
             als,
             master,
+            stems_dir,
+            tap_file,
         } => {
-            let report =
-                preflight_ableton_project(&project_dir, als.as_deref(), master.as_deref())?;
+            let report = preflight_ableton_project_with_inputs(
+                &project_dir,
+                als.as_deref(),
+                master.as_deref(),
+                stems_dir.as_deref(),
+                tap_file.as_deref(),
+            )?;
             println!("{}", serde_json::to_string_pretty(&report)?);
             Ok(())
         }
@@ -167,6 +183,8 @@ fn run_command(command: Command) -> Result<(), AuditorError> {
             out_digest,
             authority_pubkey,
             resolve_external_samples,
+            stems_dir,
+            tap_file,
         } => {
             let expected_authority_pubkey = parse_optional_pubkey(authority_pubkey)?;
             let req = AuditProjectRequest {
@@ -177,6 +195,8 @@ fn run_command(command: Command) -> Result<(), AuditorError> {
                 expected_authority_pubkey,
                 audit_timestamp_utc: OffsetDateTime::now_utc().unix_timestamp(),
                 resolve_external_samples,
+                stems_dir,
+                tap_file,
             };
             let output = audit_ableton_project(&req)?;
             write_file_atomic(&out_digest, &output.canonical_json_bytes)?;

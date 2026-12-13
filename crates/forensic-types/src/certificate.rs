@@ -35,6 +35,8 @@ pub enum CertificateTier {
 pub enum ScoringProfile {
     Standard,
     HardwareOrFrozen,
+    StructuralComposition,
+    MasterTapWitness,
 }
 
 /// 4-tier human-craft and AI-assistance designation displayed alongside certification tier.

@@ -295,6 +295,8 @@ fn repeatability_five_runs_different_timestamps_zero_drift() {
             expected_authority_pubkey: Some(pinned_authority_pubkey().expect("pinned pk")),
             audit_timestamp_utc: 1_796_700_000 + idx * 1_337,
             resolve_external_samples: false,
+            stems_dir: None,
+            tap_file: None,
         })
         .expect("audit run");
         let repro = out
@@ -344,6 +346,8 @@ fn cli_and_wasm_browser_session_exact_parity_over_64_backups() {
         expected_authority_pubkey: Some(pinned_authority_pubkey().expect("pinned pk")),
         audit_timestamp_utc: 1_796_800_000,
         resolve_external_samples: false,
+        stems_dir: None,
+        tap_file: None,
     })
     .expect("cli audit");
 
@@ -522,6 +526,8 @@ fn daw_reexport_dither_and_gain_perturbation_stability() {
         expected_authority_pubkey: Some(pinned_authority_pubkey().expect("pinned pk")),
         audit_timestamp_utc: 1_796_800_000,
         resolve_external_samples: false,
+        stems_dir: None,
+        tap_file: None,
     })
     .expect("audit A");
 
@@ -533,6 +539,8 @@ fn daw_reexport_dither_and_gain_perturbation_stability() {
         expected_authority_pubkey: Some(pinned_authority_pubkey().expect("pinned pk")),
         audit_timestamp_utc: 1_796_800_000,
         resolve_external_samples: false,
+        stems_dir: None,
+        tap_file: None,
     })
     .expect("audit B");
 
@@ -627,6 +635,8 @@ fn cli_and_wasm_parity_on_aux_class_b_comp_and_backup_class_c() {
         expected_authority_pubkey: Some(pinned_authority_pubkey().expect("pinned pk")),
         audit_timestamp_utc: 1_796_800_000,
         resolve_external_samples: false,
+        stems_dir: None,
+        tap_file: None,
     })
     .expect("cli audit");
 
@@ -673,6 +683,229 @@ fn cli_and_wasm_parity_on_aux_class_b_comp_and_backup_class_c() {
     assert_eq!(
         audit_val["summary"]["predicted_craft_designation"],
         serde_json::Value::from("AUTONOMOUS_AI_REJECTED")
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn cli_and_wasm_parity_with_exported_stems_dir_and_log_rms() {
+    let root = create_temp_dir("stems_dir_parity");
+    let stems_dir = root.join("stems_for_veridaw");
+    let backup_dir = root.join("Backup");
+    fs::create_dir_all(&stems_dir).expect("mkdir stems");
+    fs::create_dir_all(&backup_dir).expect("mkdir backup");
+
+    let rate = 44_100_u32;
+    let dur = 10.0_f64;
+    let stem1_pcm = build_aperiodic_multiband_stereo(dur, rate);
+    let stem2_pcm: Vec<(i16, i16)> = stem1_pcm
+        .iter()
+        .enumerate()
+        .map(|(i, &(l, r))| {
+            let atten = if (i / 4410) % 2 == 0 { 0.4 } else { 0.8 };
+            #[allow(clippy::cast_possible_truncation)]
+            (
+                (f64::from(l) * atten * 0.5) as i16,
+                (f64::from(r) * atten * 0.5) as i16,
+            )
+        })
+        .collect();
+    let master_pcm: Vec<(i16, i16)> = stem1_pcm
+        .iter()
+        .zip(stem2_pcm.iter())
+        .map(|(&(l1, r1), &(l2, r2))| {
+            #[allow(clippy::cast_possible_truncation)]
+            let nl = (f64::from(l1) + f64::from(l2)).clamp(-32_000.0, 32_000.0) as i16;
+            #[allow(clippy::cast_possible_truncation)]
+            let nr = (f64::from(r1) + f64::from(r2)).clamp(-32_000.0, 32_000.0) as i16;
+            (nl, nr)
+        })
+        .collect();
+
+    let s1_wav = encode_wav_i16_stereo(&stem1_pcm, rate);
+    let s2_wav = encode_wav_i16_stereo(&stem2_pcm, rate);
+    let m_wav = encode_wav_i16_stereo(&master_pcm, rate);
+    fs::write(stems_dir.join("01_kick.wav"), &s1_wav).expect("write s1");
+    fs::write(stems_dir.join("02_bass.wav"), &s2_wav).expect("write s2");
+    let master_path = root.join("master.wav");
+    fs::write(&master_path, &m_wav).expect("write m");
+
+    let main_xml = build_synthetic_live12_xml(32, 200);
+    let main_als = gzip_compress(&main_xml);
+    let main_als_path = root.join("Session.als");
+    fs::write(&main_als_path, &main_als).expect("write als");
+    #[allow(clippy::cast_precision_loss)]
+    let main_mtime_sec = fs::metadata(&main_als_path)
+        .expect("meta")
+        .modified()
+        .expect("modified")
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("epoch")
+        .as_secs() as f64;
+    let b1 = gzip_compress(&build_synthetic_live12_xml(16, 150));
+    fs::write(backup_dir.join("Session [2026-12-10 100000].als"), &b1).expect("write b1");
+
+    let registry_path = public_workspace_root()
+        .join("data")
+        .join("plugins_registry.bin");
+    let registry_bytes = fs::read(&registry_path).expect("read reg");
+
+    let cli_out = audit_ableton_project(&AuditProjectRequest {
+        project_dir: root.clone(),
+        als_file: None,
+        master_audio: master_path,
+        registry_path,
+        expected_authority_pubkey: Some(pinned_authority_pubkey().expect("pinned pk")),
+        audit_timestamp_utc: 1_796_800_000,
+        resolve_external_samples: false,
+        stems_dir: Some(stems_dir),
+        tap_file: None,
+    })
+    .expect("cli stems audit");
+
+    let mut session = BrowserProjectSession::new();
+    let _ = session.set_main_als(&main_als, Some(main_mtime_sec));
+    let _ = session.add_backup_als(
+        "Backup/Session [2026-12-10 100000].als",
+        &b1,
+        Some(1_796_790_000.0),
+    );
+    let _ = session.add_stem_file("stems_for_veridaw/01_kick.wav", &s1_wav);
+    let _ = session.add_stem_file("stems_for_veridaw/02_bass.wav", &s2_wav);
+    let wasm_raw = session.finalize_audit_json(&m_wav, &registry_bytes, Some(1_796_800_555.0));
+    let wasm_val: serde_json::Value = serde_json::from_str(&wasm_raw).expect("parse wasm");
+    assert_eq!(wasm_val["ok"], serde_json::Value::Bool(true));
+
+    let wasm_digest: ForensicDigest =
+        serde_json::from_value(wasm_val["digest"].clone()).expect("wasm digest");
+    assert_eq!(cli_out.digest.structural_indicators.exported_stems_count, 2);
+    assert_eq!(wasm_digest.structural_indicators.exported_stems_count, 2);
+    assert!(cli_out.digest.r_global_correlation >= 0.90);
+    assert!(cli_out.digest.log_rms_r_global.is_some());
+    assert_eq!(
+        cli_out
+            .digest
+            .reproducible_core_blake3()
+            .expect("cli repro"),
+        wasm_digest.reproducible_core_blake3().expect("wasm repro")
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn cli_and_wasm_parity_with_tap_witness_file() {
+    let root = create_temp_dir("tap_witness_parity");
+    let backup_dir = root.join("Backup");
+    fs::create_dir_all(&backup_dir).expect("mkdir backup");
+
+    let rate = 48_000_u32;
+    let dur = 16.0_f64;
+    let stereo = build_aperiodic_multiband_stereo(dur, rate);
+    let m_wav = encode_wav_i16_stereo(&stereo, rate);
+    let master_path = root.join("master.wav");
+    fs::write(&master_path, &m_wav).expect("write master");
+
+    let mut rec =
+        veridaw_tap_dsp::TapStreamRecorder::new(rate, "Ableton Live", "VST3", "offline_bounce");
+    for chunk in stereo.chunks(512) {
+        let l: Vec<f32> = chunk
+            .iter()
+            .map(|&(a, _)| f32::from(a) / 32_768.0)
+            .collect();
+        let r: Vec<f32> = chunk
+            .iter()
+            .map(|&(_, b)| f32::from(b) / 32_768.0)
+            .collect();
+        rec.push_stereo_block(&l, &r, 120.0, 0.0);
+    }
+    let witness = rec
+        .finalize_witness(&"aa".repeat(32))
+        .expect("finalize tap");
+    let tap_path = root.join("session.vdawtap");
+    veridaw_tap_dsp::write_witness_atomic(&tap_path, &witness).expect("write tap");
+    let tap_raw = fs::read_to_string(&tap_path).expect("read tap");
+
+    let main_xml = build_synthetic_live12_xml(32, 200);
+    let main_als = gzip_compress(&main_xml);
+    let main_als_path = root.join("Session.als");
+    fs::write(&main_als_path, &main_als).expect("write als");
+    #[allow(clippy::cast_precision_loss)]
+    let main_mtime_sec = fs::metadata(&main_als_path)
+        .expect("meta")
+        .modified()
+        .expect("modified")
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("epoch")
+        .as_secs() as f64;
+    let b1 = gzip_compress(&build_synthetic_live12_xml(16, 150));
+    fs::write(backup_dir.join("Session [2026-12-10 100000].als"), &b1).expect("write b1");
+
+    let pf = cli_auditor::pipeline::preflight_ableton_project_with_inputs(
+        &root,
+        None,
+        Some(&master_path),
+        None,
+        None,
+    )
+    .expect("preflight tap");
+    assert!(pf.tap_witness_detected);
+    assert_eq!(
+        pf.recommendation,
+        cli_auditor::pipeline::PreflightRecommendation::ReadyTapGold
+    );
+
+    let registry_path = public_workspace_root()
+        .join("data")
+        .join("plugins_registry.bin");
+    let registry_bytes = fs::read(&registry_path).expect("read reg");
+
+    let cli_out = audit_ableton_project(&AuditProjectRequest {
+        project_dir: root.clone(),
+        als_file: None,
+        master_audio: master_path,
+        registry_path,
+        expected_authority_pubkey: Some(pinned_authority_pubkey().expect("pinned pk")),
+        audit_timestamp_utc: 1_796_800_000,
+        resolve_external_samples: false,
+        stems_dir: None,
+        tap_file: None,
+    })
+    .expect("cli tap audit");
+
+    let mut session = BrowserProjectSession::new();
+    let _ = session.set_main_als(&main_als, Some(main_mtime_sec));
+    let _ = session.add_backup_als(
+        "Backup/Session [2026-12-10 100000].als",
+        &b1,
+        Some(1_796_790_000.0),
+    );
+    let tap_ack: serde_json::Value =
+        serde_json::from_str(&session.set_tap_witness_json(&tap_raw)).expect("parse tap ack");
+    assert_eq!(tap_ack["ok"], serde_json::Value::Bool(true));
+
+    let wasm_raw = session.finalize_audit_json(&m_wav, &registry_bytes, Some(1_796_800_555.0));
+    let wasm_val: serde_json::Value = serde_json::from_str(&wasm_raw).expect("parse wasm");
+    assert_eq!(wasm_val["ok"], serde_json::Value::Bool(true));
+    assert_eq!(
+        wasm_val["summary"]["predicted_profile"],
+        serde_json::Value::from("master_tap_witness")
+    );
+    let wasm_digest: ForensicDigest =
+        serde_json::from_value(wasm_val["digest"].clone()).expect("wasm digest");
+
+    assert!(cli_out.digest.structural_indicators.tap_witness_present);
+    assert!(cli_out.digest.tap_r_global.is_some_and(|r| r >= 0.92));
+    assert_eq!(
+        cli_out
+            .digest
+            .reproducible_core_blake3()
+            .expect("cli tap repro"),
+        wasm_digest
+            .reproducible_core_blake3()
+            .expect("wasm tap repro")
     );
 
     let _ = fs::remove_dir_all(&root);

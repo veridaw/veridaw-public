@@ -114,7 +114,40 @@ export class BrowserProjectSession {
         }
     }
     /**
-     * Runs the full offline audit across main `.als`, `Backup/`, `.amxd`, local samples, and master audio.
+     * Decodes an exported individual DAW stem (`stems/`, any selected folder, etc.) in RAM.
+     * @param {string} relative_path
+     * @param {Uint8Array | number[]} raw_bytes
+     * @returns {string}
+     */
+    add_stem_file(relative_path, raw_bytes) {
+        let deferred3_0;
+        let deferred3_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            let ptr0, len0, ptr1, len1;
+            try {
+                ptr0 = passStringToWasm0(relative_path, wasm.__wbindgen_export3, wasm.__wbindgen_export5);
+                len0 = WASM_VECTOR_LEN;
+                ptr1 = passArray8ToWasm0(raw_bytes, wasm.__wbindgen_export3);
+                len1 = WASM_VECTOR_LEN;
+            } catch (e) {
+                if (ptr1) { wasm.__wbindgen_export4(ptr1, len1 * 1, 1); }
+                if (ptr0) { wasm.__wbindgen_export4(ptr0, len0 * 1, 1); }
+                throw e;
+            }
+            wasm.browserprojectsession_add_stem_file(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred3_0 = r0;
+            deferred3_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export4(deferred3_0, deferred3_1, 1);
+        }
+    }
+    /**
+     * Runs the full offline audit across main `.als`, `Backup/`, `.amxd`, local samples, stems, and master audio.
      * @param {Uint8Array | number[]} master_bytes
      * @param {Uint8Array | number[]} registry_bytes
      * @param {number | null} [audit_timestamp_utc]
@@ -180,6 +213,29 @@ export class BrowserProjectSession {
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
             wasm.__wbindgen_export4(deferred3_0, deferred3_1, 1);
+        }
+    }
+    /**
+     * Validates and attaches a passive `VeriDAW Tap` sidecar witness (`.vdawtap`) JSON in RAM.
+     * @param {string} raw_json
+     * @returns {string}
+     */
+    set_tap_witness_json(raw_json) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            const ptr0 = passStringToWasm0(raw_json, wasm.__wbindgen_export3, wasm.__wbindgen_export5);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.browserprojectsession_set_tap_witness_json(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred2_0 = r0;
+            deferred2_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export4(deferred2_0, deferred2_1, 1);
         }
     }
 }

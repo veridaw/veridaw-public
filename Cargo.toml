@@ -6,6 +6,7 @@ members = [
     "crates/dsp-extractor",
     "crates/cli-auditor",
     "crates/wasm-verifier",
+    "crates/veridaw-tap-dsp",
 ]
 
 [workspace.package]

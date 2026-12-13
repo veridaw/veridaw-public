@@ -35,4 +35,5 @@ time = { workspace = true }
 blake3 = { workspace = true }
 flate2 = { workspace = true }
 hound = { workspace = true }
+veridaw-tap-dsp = { path = "../veridaw-tap-dsp" }
 wasm-verifier = { path = "../wasm-verifier" }

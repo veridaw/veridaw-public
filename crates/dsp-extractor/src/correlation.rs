@@ -12,9 +12,9 @@ pub const CORRELATION_GRID_STEP_SECONDS: f64 = 0.25;
 /// Symmetric temporal shift search radius around `0.0 s` (`±15.0 s`).
 pub const MAX_LAG_SEARCH_SECONDS: f64 = 15.0;
 
-const BAND_LOW_HZ: (f64, f64) = (20.0, 150.0);
-const BAND_MID_HZ: (f64, f64) = (150.0, 4000.0);
-const BAND_HIGH_HZ: (f64, f64) = (4000.0, 16_000.0);
+pub(crate) const BAND_LOW_HZ: (f64, f64) = (20.0, 150.0);
+pub(crate) const BAND_MID_HZ: (f64, f64) = (150.0, 4000.0);
+pub(crate) const BAND_HIGH_HZ: (f64, f64) = (4000.0, 16_000.0);
 
 const WEIGHT_LOW: f64 = 0.35;
 const WEIGHT_MID: f64 = 0.45;
@@ -102,6 +102,15 @@ pub fn compute_master_arrangement_correlation(
 /// Defensive hard cap on arrangement correlation timeline length (1 hour) to prevent unbounded allocation.
 const MAX_ARRANGEMENT_CORRELATION_SECONDS: f64 = 3600.0;
 
+/// Dual linear-RMS and mastering-resilient log-RMS correlation outputs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DualCorrelationResult {
+    pub linear_r_global: f64,
+    pub linear_bands: BandCorrelations,
+    pub log_rms_r_global: f64,
+    pub log_rms_bands: BandCorrelations,
+}
+
 /// Computes `R_global` while also applying `MainTrack`/`MasterTrack` volume & automation envelopes.
 pub fn compute_master_arrangement_correlation_with_master_automation(
     master_mono: &[f64],
@@ -112,6 +121,50 @@ pub fn compute_master_arrangement_correlation_with_master_automation(
     master_gain_linear: f64,
     master_volume_automation: &[(f64, f64)],
 ) -> Result<(f64, BandCorrelations), DspExtractorError> {
+    let dual = compute_master_arrangement_correlations_dual(
+        master_mono,
+        master_sample_rate_hz,
+        tempo_map,
+        audio_clips,
+        midi_events,
+        master_gain_linear,
+        master_volume_automation,
+    )?;
+    Ok((dual.linear_r_global, dual.linear_bands))
+}
+
+/// Computes mastering-resilient log-RMS correlation (`20 * log10(max(rms, 1e-4))`) across the 3 bands.
+pub fn compute_master_arrangement_log_rms_correlation_with_master_automation(
+    master_mono: &[f64],
+    master_sample_rate_hz: u32,
+    tempo_map: &TempoAutomationMap,
+    audio_clips: &[ArrangementAudioClip<'_>],
+    midi_events: &[LocalMidiActivityEvent],
+    master_gain_linear: f64,
+    master_volume_automation: &[(f64, f64)],
+) -> Result<(f64, BandCorrelations), DspExtractorError> {
+    let dual = compute_master_arrangement_correlations_dual(
+        master_mono,
+        master_sample_rate_hz,
+        tempo_map,
+        audio_clips,
+        midi_events,
+        master_gain_linear,
+        master_volume_automation,
+    )?;
+    Ok((dual.log_rms_r_global, dual.log_rms_bands))
+}
+
+/// Computes both linear-RMS and log-RMS correlations in a single arrangement projection pass.
+pub fn compute_master_arrangement_correlations_dual(
+    master_mono: &[f64],
+    master_sample_rate_hz: u32,
+    tempo_map: &TempoAutomationMap,
+    audio_clips: &[ArrangementAudioClip<'_>],
+    midi_events: &[LocalMidiActivityEvent],
+    master_gain_linear: f64,
+    master_volume_automation: &[(f64, f64)],
+) -> Result<DualCorrelationResult, DspExtractorError> {
     tempo_map.validate()?;
     if master_mono.is_empty() || master_sample_rate_hz == 0 {
         return Err(DspExtractorError::EmptyAudio);
@@ -162,11 +215,144 @@ pub fn compute_master_arrangement_correlation_with_master_automation(
         master_volume_automation,
     )?;
 
-    Ok(search_best_lag_correlation(
+    let (linear_r_global, linear_bands) = search_best_lag_correlation(
         (&m_band1, &m_band2, &m_band3),
         (&a_band1, &a_band2, &a_band3),
         first_arr_sec,
-    ))
+    );
+
+    let m_log1 = to_log_rms_grid(&m_band1);
+    let m_log2 = to_log_rms_grid(&m_band2);
+    let m_log3 = to_log_rms_grid(&m_band3);
+    let a_log1 = to_log_rms_grid(&a_band1);
+    let a_log2 = to_log_rms_grid(&a_band2);
+    let a_log3 = to_log_rms_grid(&a_band3);
+
+    let (log_rms_r_global, log_rms_bands) = search_best_lag_correlation(
+        (&m_log1, &m_log2, &m_log3),
+        (&a_log1, &a_log2, &a_log3),
+        first_arr_sec,
+    );
+
+    Ok(DualCorrelationResult {
+        linear_r_global,
+        linear_bands,
+        log_rms_r_global,
+        log_rms_bands,
+    })
+}
+
+pub(crate) fn to_log_rms_grid(grid: &[f64]) -> Vec<f64> {
+    grid.iter()
+        .map(|&rms| 20.0 * rms.max(1e-4).log10())
+        .collect()
+}
+
+/// Computes a rhythmic/macro-envelope MIDI-onset-vs-Master correlation (`0.25 s` bins) for
+/// zero-manipulation DAW projects without rendered audio stems (`Ok(None)` if `< 16` valid notes).
+pub fn compute_midi_onset_master_correlation(
+    master_mono: &[f64],
+    master_sample_rate_hz: u32,
+    tempo_map: &TempoAutomationMap,
+    midi_events: &[LocalMidiActivityEvent],
+) -> Result<Option<f64>, DspExtractorError> {
+    tempo_map.validate()?;
+    if master_mono.is_empty() || master_sample_rate_hz == 0 {
+        return Err(DspExtractorError::EmptyAudio);
+    }
+
+    let valid_events: Vec<&LocalMidiActivityEvent> = midi_events
+        .iter()
+        .filter(|ev| ev.duration_beats > 0.0 && ev.track_volume_linear > 0.0 && ev.velocity > 0.0)
+        .collect();
+    if valid_events.len() < 16 {
+        return Ok(None);
+    }
+
+    let rate = f64::from(master_sample_rate_hz);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let bin_frames = ((CORRELATION_GRID_STEP_SECONDS * rate).round() as usize).max(1);
+    let master_rms = compute_broadband_rms_grid(master_mono, bin_frames);
+    if master_rms.len() < 8 {
+        return Ok(None);
+    }
+
+    let mut master_onset = Vec::with_capacity(master_rms.len());
+    for (idx, &rms) in master_rms.iter().enumerate() {
+        let prev = if idx == 0 { rms } else { master_rms[idx - 1] };
+        master_onset.push((rms - prev).max(0.0) + 0.35 * rms);
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let max_bins =
+        (MAX_ARRANGEMENT_CORRELATION_SECONDS / CORRELATION_GRID_STEP_SECONDS).round() as usize;
+    let mut earliest_sec = f64::INFINITY;
+    let mut max_bin = master_rms.len();
+    let mut event_bins = Vec::with_capacity(valid_events.len());
+    for ev in &valid_events {
+        let start_sec = beats_to_seconds(tempo_map, ev.start_beat.max(0.0))?;
+        earliest_sec = earliest_sec.min(start_sec);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let bin = (start_sec / CORRELATION_GRID_STEP_SECONDS).floor() as usize;
+        if bin < max_bins {
+            max_bin = max_bin.max(bin + 2);
+            let amp = (ev.velocity / 127.0).clamp(0.0, 1.0) * ev.track_volume_linear;
+            event_bins.push((bin, amp));
+        }
+    }
+    if event_bins.is_empty() {
+        return Ok(None);
+    }
+
+    let arr_len = max_bin.min(max_bins).max(master_onset.len());
+    let mut arr_onset = vec![0.0_f64; arr_len];
+    for (bin, amp) in event_bins {
+        if bin < arr_onset.len() {
+            arr_onset[bin] += amp;
+            if bin + 1 < arr_onset.len() {
+                arr_onset[bin + 1] += 0.35 * amp;
+            }
+        }
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let max_lag_bins = (MAX_LAG_SEARCH_SECONDS / CORRELATION_GRID_STEP_SECONDS).round() as isize;
+    let min_overlap = (master_onset.len().min(arr_onset.len()) / 2).max(4);
+    let mut lag_candidates: Vec<isize> = (-max_lag_bins..=max_lag_bins).collect();
+    if earliest_sec.is_finite() && earliest_sec > 2.0 {
+        #[allow(clippy::cast_possible_truncation)]
+        let center_lag = -((earliest_sec / CORRELATION_GRID_STEP_SECONDS).round() as isize);
+        for lag in (center_lag - max_lag_bins)..=(center_lag + max_lag_bins) {
+            if !(-max_lag_bins..=max_lag_bins).contains(&lag) {
+                lag_candidates.push(lag);
+            }
+        }
+    }
+
+    let mut best_r = f64::NEG_INFINITY;
+    for lag in lag_candidates {
+        if let Some(r) = pearson_shifted(&master_onset, &arr_onset, lag, min_overlap)
+            && r > best_r
+        {
+            best_r = r;
+        }
+    }
+    if !best_r.is_finite() {
+        return Ok(Some(0.0));
+    }
+    Ok(Some(best_r.clamp(-1.0, 1.0)))
+}
+
+fn compute_broadband_rms_grid(mono: &[f64], bin_frames: usize) -> Vec<f64> {
+    let num_bins = mono.len().div_ceil(bin_frames);
+    let mut grid = Vec::with_capacity(num_bins);
+    for chunk in mono.chunks(bin_frames) {
+        #[allow(clippy::cast_precision_loss)]
+        let len_f = chunk.len() as f64;
+        let rms = (chunk.iter().map(|&s| s * s).sum::<f64>() / len_f).sqrt();
+        grid.push(rms);
+    }
+    grid
 }
 
 fn compute_capped_arrangement_samples(
@@ -193,13 +379,27 @@ fn compute_capped_arrangement_samples(
     Ok(((capped_arr_duration_sec * rate).ceil() as usize).max(master_len))
 }
 
-fn search_best_lag_correlation(
+pub(crate) fn search_best_lag_correlation(
     master_bands: (&[f64], &[f64], &[f64]),
     arr_bands: (&[f64], &[f64], &[f64]),
     first_arr_sec: f64,
 ) -> (f64, BandCorrelations) {
+    search_best_lag_correlation_with_step(
+        master_bands,
+        arr_bands,
+        first_arr_sec,
+        CORRELATION_GRID_STEP_SECONDS,
+    )
+}
+
+pub(crate) fn search_best_lag_correlation_with_step(
+    master_bands: (&[f64], &[f64], &[f64]),
+    arr_bands: (&[f64], &[f64], &[f64]),
+    first_arr_sec: f64,
+    grid_step_sec: f64,
+) -> (f64, BandCorrelations) {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let max_lag_bins = (MAX_LAG_SEARCH_SECONDS / CORRELATION_GRID_STEP_SECONDS).round() as isize;
+    let max_lag_bins = (MAX_LAG_SEARCH_SECONDS / grid_step_sec).round() as isize;
     let master_len = master_bands.0.len();
     let arr_len = arr_bands.0.len();
     let min_overlap = (master_len.min(arr_len) / 2).max(4);
@@ -207,7 +407,7 @@ fn search_best_lag_correlation(
     let mut lag_candidates: Vec<isize> = (-max_lag_bins..=max_lag_bins).collect();
     if first_arr_sec > 2.0 {
         #[allow(clippy::cast_possible_truncation)]
-        let center_lag = -((first_arr_sec / CORRELATION_GRID_STEP_SECONDS).round() as isize);
+        let center_lag = -((first_arr_sec / grid_step_sec).round() as isize);
         for lag in (center_lag - max_lag_bins)..=(center_lag + max_lag_bins) {
             if !(-max_lag_bins..=max_lag_bins).contains(&lag) {
                 lag_candidates.push(lag);
@@ -244,7 +444,7 @@ fn search_best_lag_correlation(
     }
 
     #[allow(clippy::cast_precision_loss)]
-    let optimal_lag_seconds = (best_lag_bins as f64) * CORRELATION_GRID_STEP_SECONDS;
+    let optimal_lag_seconds = (best_lag_bins as f64) * grid_step_sec;
     (
         best_global.clamp(-1.0, 1.0),
         BandCorrelations {
@@ -256,7 +456,7 @@ fn search_best_lag_correlation(
     )
 }
 
-fn compute_band_rms_grid(
+pub(crate) fn compute_band_rms_grid(
     mono: &[f64],
     sample_rate_hz: f64,
     band_hz: (f64, f64),
@@ -617,6 +817,172 @@ mod tests {
             res.is_ok(),
             "extreme arrangement span must stay bounded without OOM: {:?}",
             res.err()
+        );
+    }
+
+    #[test]
+    fn log_rms_correlation_resists_brickwall_limiting_and_rejects_unrelated_audio() {
+        use std::f64::consts::PI;
+
+        let rate = 16_000_u32;
+        let dur_sec = 20.0_f64;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let total = (dur_sec * f64::from(rate)) as usize;
+        let mut stem = vec![0.0_f64; total];
+        let mut master = vec![0.0_f64; total];
+        let mut unrelated = vec![0.0_f64; total];
+
+        let mut rng = 0x9E37_79B9_7F4A_7C15_u64;
+        let num_secs = 20_usize;
+        let mut unrelated_gates = Vec::with_capacity(num_secs * 2);
+        for _ in 0..(num_secs * 2) {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            unrelated_gates.push(if rng % 3 == 0 { 0.9 } else { 0.03 });
+        }
+
+        for i in 0..total {
+            #[allow(clippy::cast_precision_loss)]
+            let t = (i as f64) / f64::from(rate);
+            let sec_bucket = i / (rate as usize);
+            // Dynamic arrangement envelope with drops and bursts spanning 60..6000 Hz.
+            let env = if sec_bucket % 4 == 1 {
+                0.08
+            } else if sec_bucket % 4 == 3 {
+                0.95
+            } else {
+                0.35
+            };
+            let raw = env
+                * (0.5 * (2.0 * PI * 80.0 * t).sin()
+                    + 0.4 * (2.0 * PI * 900.0 * t).sin()
+                    + 0.3 * (2.0 * PI * 5500.0 * t).sin());
+            stem[i] = raw;
+            // Heavy mastering saturation/limiting compresses dynamic range strongly.
+            master[i] = (raw * 8.0).tanh();
+            // Aperiodic unrelated audio (independent PRNG gate sequence across 0.5 s blocks).
+            let u_idx = (i / (rate as usize / 2)).min(unrelated_gates.len() - 1);
+            unrelated[i] = unrelated_gates[u_idx] * (2.0 * PI * 440.0 * t).sin();
+        }
+
+        let tempo_map = TempoAutomationMap {
+            initial_bpm: 120.0,
+            points: Vec::new(),
+        };
+        let clips = [ArrangementAudioClip {
+            mono_samples: &stem,
+            sample_rate_hz: rate,
+            start_beat: 0.0,
+            end_beat: 40.0,
+            sample_offset_seconds: 0.0,
+            track_gain_linear: 1.0,
+            volume_automation: &[],
+            warp_markers: &[],
+            is_warped: false,
+            loop_on: false,
+            loop_start_beat: 0.0,
+            loop_end_beat: 0.0,
+            start_relative_beat: 0.0,
+        }];
+        let dual_ok = compute_master_arrangement_correlations_dual(
+            &master,
+            rate,
+            &tempo_map,
+            &clips,
+            &[],
+            1.0,
+            &[],
+        )
+        .expect("dual correlation");
+        assert!(
+            dual_ok.log_rms_r_global >= 0.88,
+            "expected high log-RMS correlation under brickwall limiting, got {}",
+            dual_ok.log_rms_r_global
+        );
+
+        let dual_bad = compute_master_arrangement_correlations_dual(
+            &unrelated,
+            rate,
+            &tempo_map,
+            &clips,
+            &[],
+            1.0,
+            &[],
+        )
+        .expect("dual unrelated");
+        assert!(
+            dual_bad.log_rms_r_global < 0.25,
+            "expected low log-RMS correlation on unrelated audio, got {}",
+            dual_bad.log_rms_r_global
+        );
+    }
+
+    #[test]
+    fn midi_onset_correlation_matches_aligned_rhythm_and_rejects_unrelated_audio() {
+        use std::f64::consts::PI;
+
+        let rate = 16_000_u32;
+        let dur_sec = 48.0_f64;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let total = (dur_sec * f64::from(rate)) as usize;
+        let tempo_map = TempoAutomationMap {
+            initial_bpm: 120.0,
+            points: Vec::new(),
+        };
+
+        let mut events = Vec::new();
+        let mut master = vec![0.0_f64; total];
+        let mut swapped = vec![0.0_f64; total];
+        // Place >=16 master/MIDI events in beats 0..22 (0..11 s) and swapped hits in beats 68..92 (34..46 s)
+        // so that even under ±15 s lag search (34 - 15 = 19 s > 11 s), macro sections never overlap.
+        for beat_idx in 0..22_u32 {
+            let b = f64::from(beat_idx);
+            let strong = beat_idx % 4 != 3 || beat_idx < 4;
+            if strong {
+                events.push(LocalMidiActivityEvent {
+                    track_index: 0,
+                    start_beat: b,
+                    duration_beats: 0.25,
+                    velocity: 118.0,
+                    midi_note: 36,
+                    track_volume_linear: 1.0,
+                });
+                let t0 = (beat_idx as usize) * (rate as usize) / 2;
+                let t1 = (t0 + (rate as usize / 6)).min(total);
+                for (k, slot) in master[t0..t1].iter_mut().enumerate() {
+                    #[allow(clippy::cast_precision_loss)]
+                    let t = (k as f64) / f64::from(rate);
+                    *slot = (2.0 * PI * 90.0 * t).sin() * (-t * 18.0).exp();
+                }
+            }
+        }
+        for beat_idx in 68..92_u32 {
+            if beat_idx % 3 != 1 {
+                let t0 = (beat_idx as usize) * (rate as usize) / 2;
+                let s1 = (t0 + (rate as usize / 6)).min(total);
+                for (k, slot) in swapped[t0..s1].iter_mut().enumerate() {
+                    #[allow(clippy::cast_precision_loss)]
+                    let t = (k as f64) / f64::from(rate);
+                    *slot = (2.0 * PI * 90.0 * t).sin() * (-t * 18.0).exp();
+                }
+            }
+        }
+
+        let r_ok = compute_midi_onset_master_correlation(&master, rate, &tempo_map, &events)
+            .expect("midi onset ok")
+            .expect("some onset");
+        assert!(
+            r_ok >= 0.75,
+            "expected aligned MIDI onset >= 0.75, got {r_ok}"
+        );
+
+        let r_bad = compute_midi_onset_master_correlation(&swapped, rate, &tempo_map, &events)
+            .expect("midi onset swapped")
+            .expect("some onset");
+        assert!(
+            r_bad < 0.25,
+            "expected swapped master onset < 0.25, got {r_bad}"
         );
     }
 }

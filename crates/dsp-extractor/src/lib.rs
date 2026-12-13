@@ -22,6 +22,7 @@ pub mod perceptual_fp;
 pub mod stem_split;
 #[cfg(test)]
 mod synthetic_signals;
+pub mod tap_witness;
 pub mod tempo_map;
 pub mod welch_telemetry;
 
@@ -29,9 +30,12 @@ pub use butterworth::{BiquadCoeffs, zero_phase_butterworth_bandpass};
 pub use bwf_bext::parse_bwf_bext;
 pub use c2pa_probe::{C2paProbeReport, probe_c2pa_stream};
 pub use correlation::{
-    ArrangementAudioClip, CORRELATION_GRID_STEP_SECONDS, MAX_LAG_SEARCH_SECONDS,
-    compute_master_arrangement_correlation,
-    compute_master_arrangement_correlation_with_master_automation, eval_automation_envelope,
+    ArrangementAudioClip, CORRELATION_GRID_STEP_SECONDS, DualCorrelationResult,
+    MAX_LAG_SEARCH_SECONDS, compute_master_arrangement_correlation,
+    compute_master_arrangement_correlation_with_master_automation,
+    compute_master_arrangement_correlations_dual,
+    compute_master_arrangement_log_rms_correlation_with_master_automation,
+    compute_midi_onset_master_correlation, eval_automation_envelope,
 };
 pub use decoder::{
     AudioContainerHint, DecodedPcm, MAX_AUDIO_CONTAINER_BYTES, compute_pcm_audio_blake3_only,
@@ -43,6 +47,9 @@ pub use perceptual_fp::{
     compute_perceptual_fingerprint,
 };
 pub use stem_split::analyze_stem_split_forensics;
+pub use tap_witness::{
+    TAP_WINDOW_SECONDS, build_tap_witness_from_pcm, verify_master_against_tap_witness,
+};
 pub use tempo_map::{beats_to_seconds, seconds_to_beats, warp_beat_to_seconds};
 pub use welch_telemetry::{
     LONG_SAMPLE_THRESHOLD_SECONDS, WELCH_HOP_SIZE, WELCH_WINDOW_SIZE,

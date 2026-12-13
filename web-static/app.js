@@ -8,10 +8,10 @@ import init, {
   verify_certificate_json,
   verify_registry_bytes,
   verify_status_index_json,
-} from "./pkg/wasm_verifier.js?v=20261213a";
-import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261213a";
+} from "./pkg/wasm_verifier.js?v=20261213c";
+import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261213c";
 
-const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261213a", import.meta.url);
+const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261213c", import.meta.url);
 
 const DEMO_SHOWCASE_KEY_ID = "veridaw-demo-showcase-v1";
 const DEMO_SHOWCASE_PUBLIC_KEY =
@@ -72,6 +72,10 @@ const state = {
   studioFolderRootAls: [],
   studioFolderBackups: [],
   studioFolderAmxds: [],
+  studioFolderStems: [],
+  studioManualStems: [],
+  studioTapJson: null,
+  studioTapName: null,
   studioFolderFilesByLower: new Map(),
   studioMasterName: null,
   studioMasterBytes: null,
@@ -118,6 +122,12 @@ const el = {
   studioMasterDrop: () => document.getElementById("studioMasterDrop"),
   studioMasterInput: () => document.getElementById("studioMasterInput"),
   studioMasterLabel: () => document.getElementById("studioMasterLabel"),
+  studioStemsDrop: () => document.getElementById("studioStemsDrop"),
+  studioStemsInput: () => document.getElementById("studioStemsInput"),
+  studioStemsLabel: () => document.getElementById("studioStemsLabel"),
+  studioStemsMultiFilesBtn: () => document.getElementById("studioStemsMultiFilesBtn"),
+  studioStemsFilesInput: () => document.getElementById("studioStemsFilesInput"),
+  studioStemsClearBtn: () => document.getElementById("studioStemsClearBtn"),
   studioPreflightBox: () => document.getElementById("studioPreflightBox"),
   studioPreflightMsg: () => document.getElementById("studioPreflightMsg"),
   studioPreflightGrid: () => document.getElementById("studioPreflightGrid"),
@@ -385,6 +395,9 @@ function renderResult(mode, fileName, payload) {
     const cp = payload.certificate.payload;
     addMetric(grid, t("lblTierScore"), `${formatTierLabel(cp.tier)} (${cp.score_total}/100)`);
     addMetric(grid, t("lblCraftDesignation"), formatCraftLabel(resolveCraftDesignation(cp)));
+    if (cp.scoring_profile === "structural_composition") {
+      addMetric(grid, t("studioProfileLbl"), t("profileStructuralLabel"));
+    }
   }
   addMetric(
     grid,
@@ -593,7 +606,7 @@ function setStudioProgress(pct, label) {
 }
 
 function stripRootFolderSegment(file) {
-  const raw = (file.webkitRelativePath || file.name || "").replace(/\\/g, "/");
+  const raw = (file.resolvedRelativePath || file.webkitRelativePath || file.name || "").replace(/\\/g, "/");
   const idx = raw.indexOf("/");
   if (idx === -1) {
     return { folderName: "", relPath: raw };
@@ -644,6 +657,9 @@ function renderStudioPreflight(rep) {
     }
     addMetric(grid, t("studioMatchedSamplesLbl"), `${matchedCount} / ${rep.required_sample_paths.length}`);
   }
+  if (rep.detected_stems_count > 0) {
+    addMetric(grid, t("studioStemsLbl"), String(rep.detected_stems_count));
+  }
   if (rep.unfrozen_midi_tracks_estimate != null) {
     addMetric(grid, t("studioUnfrozenLbl"), String(rep.unfrozen_midi_tracks_estimate));
   }
@@ -651,7 +667,7 @@ function renderStudioPreflight(rep) {
   const tracksToFreeze = Array.isArray(rep.tracks_to_freeze) ? rep.tracks_to_freeze : [];
   const steps = state.lang === "fr" ? rep.musician_steps_fr : rep.musician_steps_en;
 
-  if (tracksToFreeze.length > 0 || (Array.isArray(steps) && steps.length > 0 && rep.readiness === "FREEZE_RECOMMENDED")) {
+  if (rep.readiness === "FREEZE_RECOMMENDED" && (tracksToFreeze.length > 0 || (Array.isArray(steps) && steps.length > 0))) {
     adviceWrap.hidden = false;
     el.studioTrackAdviceTitle().textContent = t("studioAdviceTitle");
     for (const item of tracksToFreeze) {
@@ -714,7 +730,28 @@ function renderStudioAuditResult(rep) {
   badge.setAttribute("data-tone", hasVetoAlert ? "danger" : compCount > 0 ? "warn" : "valid");
   el.studioResultHeadline().textContent = t("studioAuditDone");
   addMetric(grid, t("studioCraftLbl"), formatCraftLabel(craftPred));
+  const profLbl =
+    s.predicted_profile === "STRUCTURAL_DAW_ZERO_FRICTION"
+      ? t("profileStructuralLabel")
+      : s.predicted_profile === "master_tap_witness"
+        ? t("profileTapWitnessLabel")
+        : s.predicted_profile === "STEMS_OR_FROZEN_GOLD"
+          ? t("profileStemsOrFrozenLabel")
+          : t("profileStandardLabel");
+  addMetric(grid, t("studioProfileLbl"), profLbl);
   addMetric(grid, t("studioRGlobalLbl"), `${Math.round(Number(s.r_global_correlation) * 100)} % (${Number(s.r_global_correlation).toFixed(3)})`);
+  if (s.tap_r_global != null) {
+    addMetric(grid, t("studioTapLbl"), `${Math.round(Number(s.tap_r_global) * 100)} % (${Number(s.tap_r_global).toFixed(3)})`);
+  }
+  if (s.log_rms_r_global != null) {
+    addMetric(grid, t("studioLogRmsLbl"), `${Math.round(Number(s.log_rms_r_global) * 100)} % (${Number(s.log_rms_r_global).toFixed(3)})`);
+  }
+  if (s.midi_onset_correlation != null) {
+    addMetric(grid, t("studioOnsetLbl"), `${Math.round(Number(s.midi_onset_correlation) * 100)} % (${Number(s.midi_onset_correlation).toFixed(3)})`);
+  }
+  if (s.exported_stems_count > 0) {
+    addMetric(grid, t("studioStemsLbl"), String(s.exported_stems_count));
+  }
   addMetric(grid, t("studioBackupsLbl"), `${s.backup_snapshot_count ?? 0}`);
   addMetric(
     grid,
@@ -753,6 +790,24 @@ function renderStudioAuditResult(rep) {
   el.downloadDigestBtn().disabled = false;
 }
 
+function applyActiveZone3OverridesToPreflight(pf) {
+  if (!pf || !pf.ok) return pf;
+  const activeStemsCount =
+    state.studioManualStems.length > 0 ? state.studioManualStems.length : state.studioFolderStems.length;
+  if (activeStemsCount >= 2) {
+    pf.detected_stems_count = activeStemsCount;
+    pf.readiness = "READY_STEMS_GOLD";
+    pf.musician_summary_fr = I18N.fr.studioStemsReadyMsg(activeStemsCount);
+    pf.musician_summary_en = I18N.en.studioStemsReadyMsg(activeStemsCount);
+  } else if (state.studioTapJson) {
+    pf.tap_witness_detected = true;
+    pf.readiness = "READY_TAP_GOLD";
+    pf.musician_summary_fr = I18N.fr.studioTapReadyMsg;
+    pf.musician_summary_en = I18N.en.studioTapReadyMsg;
+  }
+  return pf;
+}
+
 async function runFolderPreflight(alsEntry) {
   state.studioAlsName = alsEntry.relPath;
   state.studioAlsMtimeSec = alsEntry.file.lastModified ? Math.floor(alsEntry.file.lastModified / 1000) : 0;
@@ -763,11 +818,132 @@ async function runFolderPreflight(alsEntry) {
   try {
     const pf = JSON.parse(session.set_main_als(state.studioAlsBytes, state.studioAlsMtimeSec));
     pf.backup_count = state.studioFolderBackups.length;
+    applyActiveZone3OverridesToPreflight(pf);
     renderStudioPreflight(pf);
   } finally {
     session.free();
   }
   setStudioProgress(100, t("progressDone"));
+}
+
+async function readFileEntryTree(entry, prefix) {
+  if (entry.isFile) {
+    return new Promise((resolve) => {
+      entry.file(
+        (file) => {
+          const path = prefix ? `${prefix}/${file.name}` : file.name;
+          Object.defineProperty(file, "resolvedRelativePath", { value: path, configurable: true });
+          resolve([file]);
+        },
+        () => resolve([]),
+      );
+    });
+  }
+  if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const entries = await new Promise((resolve) => {
+      const acc = [];
+      const next = () => {
+        reader.readEntries(
+          (batch) => {
+            if (!batch || batch.length === 0) {
+              resolve(acc);
+            } else {
+              acc.push(...batch);
+              next();
+            }
+          },
+          () => resolve(acc),
+        );
+      };
+      next();
+    });
+    const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const out = [];
+    for (const child of entries) {
+      const childFiles = await readFileEntryTree(child, nextPrefix);
+      out.push(...childFiles);
+    }
+    return out;
+  }
+  return [];
+}
+
+async function collectDroppedFiles(dataTransfer) {
+  const items = dataTransfer?.items ? Array.from(dataTransfer.items) : [];
+  if (items.length > 0 && typeof items[0].webkitGetAsEntry === "function") {
+    const collected = [];
+    for (const item of items) {
+      const entry = item.webkitGetAsEntry();
+      if (entry) {
+        collected.push(...(await readFileEntryTree(entry, "")));
+      }
+    }
+    if (collected.length > 0) return collected;
+  }
+  return Array.from(dataTransfer?.files || []);
+}
+
+async function handleStudioStemsOrTapSelected(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return;
+
+  const pickedStems = [];
+  let pickedTapFile = null;
+  for (const file of files) {
+    const lower = (file.resolvedRelativePath || file.webkitRelativePath || file.name || "").toLowerCase();
+    const baseName = lower.split("/").pop() || lower;
+    if (baseName.endsWith(".vdawtap") && file.size <= 64 * 1024 && !pickedTapFile) {
+      pickedTapFile = file;
+    } else if (
+      /\.(wav|flac|aiff|aif)$/i.test(baseName) &&
+      !baseName.includes("master") &&
+      file.size <= 256 * 1024 * 1024
+    ) {
+      const { folderName, relPath } = stripRootFolderSegment(file);
+      const normRel = relPath ? `stems/${relPath.split("/").pop()}` : `stems/${file.name}`;
+      pickedStems.push({ relPath: normRel, label: folderName || file.name, file });
+    }
+  }
+
+  pickedStems.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
+  if (pickedStems.length > 0) {
+    state.studioManualStems = pickedStems.slice(0, 64);
+  }
+  if (pickedTapFile) {
+    state.studioTapJson = await pickedTapFile.text();
+    state.studioTapName = pickedTapFile.name;
+  }
+
+  const labelParts = [];
+  if (state.studioManualStems.length > 0) {
+    labelParts.push(`✓ ${state.studioManualStems.length} stems`);
+  }
+  if (state.studioTapName) {
+    labelParts.push(`✓ ${state.studioTapName}`);
+  }
+  if (labelParts.length > 0) {
+    el.studioStemsLabel().textContent = labelParts.join(" · ");
+    el.studioStemsClearBtn().hidden = false;
+  }
+  if (state.studioPreflight && state.studioPreflight.ok) {
+    const updated = applyActiveZone3OverridesToPreflight({ ...state.studioPreflight });
+    renderStudioPreflight(updated);
+  }
+}
+
+function clearManualStemsAndTap() {
+  state.studioManualStems = [];
+  state.studioTapJson = null;
+  state.studioTapName = null;
+  el.studioStemsLabel().textContent = t("studioStemsPick");
+  el.studioStemsClearBtn().hidden = true;
+  if (state.studioAlsBytes && state.studioPreflight && state.studioPreflight.ok) {
+    const pf = JSON.parse(preflight_ableton_als_bytes(state.studioAlsBytes));
+    pf.backup_count = state.studioFolderBackups.length;
+    applyActiveZone3OverridesToPreflight(pf);
+    renderStudioPreflight(pf);
+  }
 }
 
 async function handleStudioFolderSelected(fileList) {
@@ -781,6 +957,8 @@ async function handleStudioFolderSelected(fileList) {
   const rootAls = [];
   const backups = [];
   const amxds = [];
+  const stems = [];
+  let folderTapFile = null;
   const byLower = new Map();
   let folderName = "";
 
@@ -796,11 +974,31 @@ async function handleStudioFolderSelected(fileList) {
       backups.push({ relPath, file });
     } else if (lower.endsWith(".amxd") && file.size <= 16 * 1024 * 1024) {
       amxds.push({ relPath, file });
+    } else if (!lower.includes("/") && lower.endsWith(".vdawtap") && file.size <= 64 * 1024 && !folderTapFile) {
+      folderTapFile = file;
+    } else if (
+      (lower.startsWith("stems/") ||
+        lower.startsWith("exported_stems/") ||
+        lower.startsWith("individual_tracks/") ||
+        lower.startsWith("bounces/") ||
+        lower.startsWith("stems_for_veridaw/")) &&
+      /\.(wav|flac|aiff|aif)$/i.test(lower) &&
+      !lower.includes("master") &&
+      file.size <= 256 * 1024 * 1024
+    ) {
+      stems.push({ relPath, file });
     }
+  }
+  if (folderTapFile && !state.studioTapJson) {
+    state.studioTapJson = await folderTapFile.text();
+    state.studioTapName = folderTapFile.name;
+    el.studioStemsLabel().textContent = `✓ ${folderTapFile.name}`;
+    el.studioStemsClearBtn().hidden = false;
   }
 
   if (rootAls.length === 0) {
     state.studioFolderMode = false;
+    state.studioFolderStems = [];
     el.studioAlsSelectWrap().hidden = true;
     renderStudioPreflight({
       ok: false,
@@ -812,12 +1010,14 @@ async function handleStudioFolderSelected(fileList) {
 
   rootAls.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
   backups.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
+  stems.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
 
   state.studioFolderMode = true;
   state.studioFolderName = folderName || "Ableton Project";
   state.studioFolderRootAls = rootAls;
   state.studioFolderBackups = backups;
   state.studioFolderAmxds = amxds;
+  state.studioFolderStems = stems.slice(0, 64);
   state.studioFolderFilesByLower = byLower;
 
   const selectEl = el.studioAlsSelect();
@@ -844,6 +1044,7 @@ async function handleStudioAlsSelected(file) {
   state.studioFolderRootAls = [];
   state.studioFolderBackups = [];
   state.studioFolderAmxds = [];
+  state.studioFolderStems = [];
   state.studioFolderFilesByLower = new Map();
   el.studioAlsSelectWrap().hidden = true;
   state.studioAlsName = file.name;
@@ -852,6 +1053,7 @@ async function handleStudioAlsSelected(file) {
   setStudioProgress(35, t("studioRunningPreflight"));
   state.studioAlsBytes = new Uint8Array(await file.arrayBuffer());
   const pf = JSON.parse(preflight_ableton_als_bytes(state.studioAlsBytes));
+  applyActiveZone3OverridesToPreflight(pf);
   renderStudioPreflight(pf);
   setStudioProgress(100, t("progressDone"));
 }
@@ -875,7 +1077,10 @@ async function handleRunStudioAudit() {
     }
     const tsSec = Math.floor(Date.now() / 1000);
 
-    if (state.studioFolderMode) {
+    const activeStems =
+      state.studioManualStems.length >= 2 ? state.studioManualStems : state.studioFolderStems;
+
+    if (state.studioFolderMode || activeStems.length > 0 || state.studioTapJson) {
       const session = new BrowserProjectSession();
       try {
         setStudioProgress(8, t("studioRunningPreflight"));
@@ -884,42 +1089,62 @@ async function handleRunStudioAudit() {
           throw new Error(pf.error || "Invalid .als project");
         }
 
-        const backups =
-          state.studioFolderBackups.length > 256
-            ? state.studioFolderBackups.slice(-256)
-            : state.studioFolderBackups;
-        if (state.studioFolderBackups.length > 256) {
-          el.studioPreflightMsg().textContent = t("studioBackupsTruncated", state.studioFolderBackups.length);
-        }
-        for (let i = 0; i < backups.length; i += 1) {
-          const pct = 10 + Math.round(((i + 1) / Math.max(1, backups.length)) * 22);
-          setStudioProgress(pct, t("studioReadingBackups", i + 1, backups.length));
-          const b = backups[i];
-          const bMtime = b.file.lastModified ? Math.floor(b.file.lastModified / 1000) : 0;
-          const bBytes = new Uint8Array(await b.file.arrayBuffer());
-          session.add_backup_als(b.relPath, bBytes, bMtime);
-          await yieldToUi();
+        if (state.studioFolderMode) {
+          const backups =
+            state.studioFolderBackups.length > 256
+              ? state.studioFolderBackups.slice(-256)
+              : state.studioFolderBackups;
+          if (state.studioFolderBackups.length > 256) {
+            el.studioPreflightMsg().textContent = t("studioBackupsTruncated", state.studioFolderBackups.length);
+          }
+          for (let i = 0; i < backups.length; i += 1) {
+            const pct = 10 + Math.round(((i + 1) / Math.max(1, backups.length)) * 22);
+            setStudioProgress(pct, t("studioReadingBackups", i + 1, backups.length));
+            const b = backups[i];
+            const bMtime = b.file.lastModified ? Math.floor(b.file.lastModified / 1000) : 0;
+            const bBytes = new Uint8Array(await b.file.arrayBuffer());
+            session.add_backup_als(b.relPath, bBytes, bMtime);
+            await yieldToUi();
+          }
+
+          for (const amxd of state.studioFolderAmxds) {
+            const amxdBytes = new Uint8Array(await amxd.file.arrayBuffer());
+            session.add_amxd_file(amxd.relPath, amxdBytes);
+          }
+
+          const reqPaths = Array.isArray(pf.required_sample_paths) ? pf.required_sample_paths : [];
+          const matchedEntries = [];
+          for (const rp of reqPaths) {
+            const found = state.studioFolderFilesByLower.get(String(rp).toLowerCase());
+            if (found) matchedEntries.push({ canonRel: String(rp), file: found.file });
+          }
+
+          for (let i = 0; i < matchedEntries.length; i += 1) {
+            const pct = 34 + Math.round(((i + 1) / Math.max(1, matchedEntries.length)) * 36);
+            setStudioProgress(pct, t("studioReadingSamples", i + 1, matchedEntries.length));
+            const item = matchedEntries[i];
+            const rawSample = new Uint8Array(await item.file.arrayBuffer());
+            session.add_sample_file(item.canonRel, rawSample);
+            await yieldToUi();
+          }
         }
 
-        for (const amxd of state.studioFolderAmxds) {
-          const amxdBytes = new Uint8Array(await amxd.file.arrayBuffer());
-          session.add_amxd_file(amxd.relPath, amxdBytes);
+        if (activeStems.length >= 2) {
+          for (let i = 0; i < activeStems.length; i += 1) {
+            const pct = 70 + Math.round(((i + 1) / activeStems.length) * 14);
+            setStudioProgress(pct, t("studioReadingStems", i + 1, activeStems.length));
+            const st = activeStems[i];
+            const rawStem = new Uint8Array(await st.file.arrayBuffer());
+            session.add_stem_file(st.relPath, rawStem);
+            await yieldToUi();
+          }
         }
 
-        const reqPaths = Array.isArray(pf.required_sample_paths) ? pf.required_sample_paths : [];
-        const matchedEntries = [];
-        for (const rp of reqPaths) {
-          const found = state.studioFolderFilesByLower.get(String(rp).toLowerCase());
-          if (found) matchedEntries.push({ canonRel: String(rp), file: found.file });
-        }
-
-        for (let i = 0; i < matchedEntries.length; i += 1) {
-          const pct = 34 + Math.round(((i + 1) / Math.max(1, matchedEntries.length)) * 46);
-          setStudioProgress(pct, t("studioReadingSamples", i + 1, matchedEntries.length));
-          const item = matchedEntries[i];
-          const rawSample = new Uint8Array(await item.file.arrayBuffer());
-          session.add_sample_file(item.canonRel, rawSample);
-          await yieldToUi();
+        if (state.studioTapJson) {
+          const tapAck = JSON.parse(session.set_tap_witness_json(state.studioTapJson));
+          if (!tapAck.ok) {
+            throw new Error(tapAck.error || "Invalid .vdawtap witness");
+          }
         }
 
         setStudioProgress(85, t("studioRunningAudit"));
@@ -1024,6 +1249,23 @@ async function bootstrap() {
       el.studioFolderInput().click();
     }
   });
+  el.studioFolderDrop().addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+    el.studioFolderDrop().classList.add("is-dragover");
+  });
+  el.studioFolderDrop().addEventListener("dragleave", () => el.studioFolderDrop().classList.remove("is-dragover"));
+  el.studioFolderDrop().addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    el.studioFolderDrop().classList.remove("is-dragover");
+    void (async () => {
+      const dropped = await collectDroppedFiles(ev.dataTransfer);
+      if (dropped.length === 1 && !dropped[0].resolvedRelativePath?.includes("/") && dropped[0].name.toLowerCase().endsWith(".als")) {
+        await handleStudioAlsSelected(dropped[0]);
+      } else if (dropped.length > 0) {
+        await handleStudioFolderSelected(dropped);
+      }
+    })();
+  });
   el.studioFolderInput().addEventListener("change", (ev) => {
     const fl = ev.target.files;
     if (fl && fl.length > 0) void handleStudioFolderSelected(fl);
@@ -1041,6 +1283,39 @@ async function bootstrap() {
     ev.target.value = "";
   });
   wireDropTarget(el.studioMasterDrop(), el.studioMasterInput(), handleStudioMasterSelected);
+
+  el.studioStemsDrop().addEventListener("click", () => el.studioStemsInput().click());
+  el.studioStemsDrop().addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      el.studioStemsInput().click();
+    }
+  });
+  el.studioStemsDrop().addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+    el.studioStemsDrop().classList.add("is-dragover");
+  });
+  el.studioStemsDrop().addEventListener("dragleave", () => el.studioStemsDrop().classList.remove("is-dragover"));
+  el.studioStemsDrop().addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    el.studioStemsDrop().classList.remove("is-dragover");
+    void (async () => {
+      const dropped = await collectDroppedFiles(ev.dataTransfer);
+      if (dropped.length > 0) await handleStudioStemsOrTapSelected(dropped);
+    })();
+  });
+  el.studioStemsInput().addEventListener("change", (ev) => {
+    const fl = ev.target.files;
+    if (fl && fl.length > 0) void handleStudioStemsOrTapSelected(fl);
+    ev.target.value = "";
+  });
+  el.studioStemsMultiFilesBtn().addEventListener("click", () => el.studioStemsFilesInput().click());
+  el.studioStemsFilesInput().addEventListener("change", (ev) => {
+    const fl = ev.target.files;
+    if (fl && fl.length > 0) void handleStudioStemsOrTapSelected(fl);
+    ev.target.value = "";
+  });
+  el.studioStemsClearBtn().addEventListener("click", () => clearManualStemsAndTap());
 
   el.runStudioAuditBtn().addEventListener("click", () => {
     void handleRunStudioAudit();

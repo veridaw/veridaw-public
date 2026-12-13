@@ -18,8 +18,8 @@
   <meta name="twitter:image" content="https://veridaw.org/assets/og-veridaw.png">
   <link rel="canonical" href="https://veridaw.org/">
   <link rel="alternate" type="application/ld+json" href="./software_application.jsonld">
-  <link rel="stylesheet" href="./styles.css?v=20261213a">
-  <script type="module" src="./app.js?v=20261213a"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261213c">
+  <script type="module" src="./app.js?v=20261213c"></script>
 </head>
 <body>
   <main class="master-stage" id="masterStage">
@@ -98,7 +98,7 @@
                 <strong data-i18n="consoleMod1Title">01 · PROJET ABLETON</strong>
                 <span class="console-tag console-tag-amber" data-i18n="consoleMod1Tag">LECTURE SEULE</span>
               </div>
-              <span class="console-mod-desc" data-i18n="consoleMod1Desc">.als + Backup/ + pistes synthés gelées</span>
+              <span class="console-mod-desc" data-i18n="consoleMod1Desc">.als + Backup/ + stems optionnels (zéro gel requis)</span>
             </div>
             <div class="console-module">
               <div class="console-mod-top">
@@ -226,7 +226,7 @@
       </div>
 
       <p class="hero-lead" data-i18n="studioLead">
-        Rien à installer sur Windows, macOS ou Linux : sélectionnez le dossier complet de votre projet Ableton puis votre export audio final. Votre certificat peut viser les paliers BRONZE, ARGENT ou OR.
+        Rien à installer sur Windows, macOS ou Linux : sélectionnez votre projet Ableton, votre export master final, et optionnellement vos stems ou un témoin VeriDAW Tap pour l'OR direct. Votre projet 100 % MIDI/VST est éligible à l'ARGENT Structurel sans aucune manipulation.
       </p>
 
       <div class="studio-pickers">
@@ -253,6 +253,21 @@
             <input type="file" id="studioMasterInput" class="sr-only" accept=".wav,.flac,.aiff,.aif">
           </div>
         </div>
+
+        <div class="studio-step-col">
+          <div class="dropzone studio-drop" id="studioStemsDrop" tabindex="0" role="button">
+            <p class="dropzone-title" id="studioStemsLabel" data-i18n="studioStemsPick">3. Dossier de stems ou témoin .vdawtap (optionnel — pour palier OR)</p>
+            <p class="dropzone-sub" data-i18n="studioStemsHint">Tout dossier WAV/FLAC/AIFF ou témoin VeriDAW Tap. Zéro manipulation Ableton pour ARGENT.</p>
+            <input type="file" id="studioStemsInput" class="sr-only" webkitdirectory multiple>
+          </div>
+          <button type="button" class="action-btn action-secondary studio-fallback-btn" id="studioStemsMultiFilesBtn" data-i18n="studioStemsFilesBtn">
+            Ou choisir plusieurs stems / .vdawtap
+          </button>
+          <input type="file" id="studioStemsFilesInput" class="sr-only" accept=".wav,.flac,.aiff,.aif,.vdawtap" multiple>
+          <button type="button" class="action-btn action-secondary studio-fallback-btn" id="studioStemsClearBtn" data-i18n="studioStemsClearBtn" hidden>
+            Effacer stems / témoin
+          </button>
+        </div>
       </div>
 
       <div class="studio-preflight-box" id="studioPreflightBox" hidden aria-live="polite">
@@ -260,7 +275,7 @@
         <p class="studio-preflight-msg" id="studioPreflightMsg">—</p>
         <div class="metrics-grid" id="studioPreflightGrid"></div>
         <div class="track-advice-wrap" id="studioTrackAdviceWrap" hidden>
-          <span class="track-advice-title" id="studioTrackAdviceTitle">Pistes à geler dans Ableton Live</span>
+          <span class="track-advice-title" id="studioTrackAdviceTitle">Détails des pistes instrument (zéro manipulation requise)</span>
           <div class="track-advice-list" id="studioTrackAdviceList"></div>
           <ol class="track-steps-list" id="studioStepsList"></ol>
         </div>
@@ -419,7 +434,7 @@
       <article class="security-subcard">
         <h3 data-i18n="secPublicTitle">En clair — Pour les musiciens et le public</h3>
         <ul class="security-list">
-          <li data-i18n="secPublic1">Pas un simple badge sur un MP3 : VeriDAW vérifie l'historique réel du projet Ableton Live (sauvegardes automatiques, pistes d'instruments gelées et concordance avec le master audio).</li>
+          <li data-i18n="secPublic1">Pas un simple badge sur un MP3 : VeriDAW vérifie localement l'historique réel du projet Ableton Live (sauvegardes automatiques, composition MIDI, stems exportés ou témoin VeriDAW Tap et concordance avec le master audio).</li>
           <li data-i18n="secPublic2">Zéro secret exposé : aucune musique ni donnée de session ne sort de votre ordinateur, et la signature de l'autorité reste isolée hors ligne.</li>
           <li data-i18n="secPublic3">Protégé sur le long terme : les certificats adoptent les signatures résistantes au quantique recommandées par l'ANSSI et le NIST.</li>
         </ul>
