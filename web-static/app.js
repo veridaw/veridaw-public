@@ -8,10 +8,18 @@ import init, {
   verify_certificate_json,
   verify_registry_bytes,
   verify_status_index_json,
-} from "./pkg/wasm_verifier.js?v=20261213e";
-import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261213e";
+} from "./pkg/wasm_verifier.js?v=20261213f";
+import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261213f";
+import {
+  buildCollectorCardSvg,
+  buildDiscStickerSvg,
+  buildWebBadgeSvg,
+  renderSvgToPngDataUrl,
+  svgToDataUri,
+  triggerDownload,
+} from "./collector_seal.js?v=20261213f";
 
-const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261213e", import.meta.url);
+const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261213f", import.meta.url);
 
 const DEMO_SHOWCASE_KEY_ID = "veridaw-demo-showcase-v1";
 const DEMO_SHOWCASE_PUBLIC_KEY =
@@ -20,20 +28,23 @@ const DEMO_SHOWCASE_PUBLIC_KEY =
 function parseHashState() {
   const raw = window.location.hash.replace(/^#/, "");
   const detected = detectBrowserLanguage();
-  if (!raw) return { lang: detected, hasExplicitLang: false, v1: null };
+  if (!raw) return { lang: detected, hasExplicitLang: false, v1: null, id: null };
   const parts = raw.split("&");
   let lang = detected;
   let hasExplicitLang = false;
   let v1 = null;
+  let id = null;
   for (const part of parts) {
     if (SUPPORTED_LANGS.includes(part)) {
       lang = part;
       hasExplicitLang = true;
     } else if (part.startsWith("v1=") && part.length > 3) {
       v1 = part.slice(3);
+    } else if (part.startsWith("id=") && part.length > 3) {
+      id = decodeURIComponent(part.slice(3)).trim();
     }
   }
-  return { lang, hasExplicitLang, v1 };
+  return { lang, hasExplicitLang, v1, id };
 }
 
 function encodeBase64Url(text) {
@@ -64,6 +75,7 @@ const state = {
   registryReport: null,
   lastAction: null,
   loadedCertificateJson: null,
+  activeCollectorMeta: null,
   studioAlsName: null,
   studioAlsBytes: null,
   studioAlsMtimeSec: null,
@@ -101,6 +113,12 @@ const el = {
   certActionsDock: () => document.getElementById("certActionsDock"),
   copyVerifyLinkBtn: () => document.getElementById("copyVerifyLinkBtn"),
   matchAudioCertBtn: () => document.getElementById("matchAudioCertBtn"),
+  collectorSealShowcase: () => document.getElementById("collectorSealShowcase"),
+  collectorSealPreview: () => document.getElementById("collectorSealPreview"),
+  downloadCollectorCardBtn: () => document.getElementById("downloadCollectorCardBtn"),
+  downloadStickerBtn: () => document.getElementById("downloadStickerBtn"),
+  copyWebBadgeBtn: () => document.getElementById("copyWebBadgeBtn"),
+  downloadWebBadgeSvgBtn: () => document.getElementById("downloadWebBadgeSvgBtn"),
   progressWrap: () => document.getElementById("progressWrap"),
   progressLabel: () => document.getElementById("progressLabel"),
   progressPercent: () => document.getElementById("progressPercent"),
@@ -175,7 +193,9 @@ function setLanguage(lang, updateHash = true) {
 
   if (updateHash) {
     const parsedHash = parseHashState();
-    const targetHash = parsedHash.v1 ? `#${state.lang}&v1=${parsedHash.v1}` : `#${state.lang}`;
+    let targetHash = `#${state.lang}`;
+    if (parsedHash.v1) targetHash = `#${state.lang}&v1=${parsedHash.v1}`;
+    else if (parsedHash.id) targetHash = `#${state.lang}&id=${encodeURIComponent(parsedHash.id)}`;
     if (window.location.hash !== targetHash) {
       window.history.replaceState(null, "", targetHash);
     }
@@ -310,6 +330,53 @@ function formatCraftShort(designation) {
   }
 }
 
+function lookupIndexedEntryById(certId) {
+  if (!state.indexReport?.ok || !state.statusIndexJson || !certId) return null;
+  try {
+    const parsed = JSON.parse(state.statusIndexJson);
+    const entries = parsed?.payload?.entries_by_pcm_blake3 || {};
+    const want = String(certId).trim().toUpperCase();
+    for (const [pcmBlake3, entry] of Object.entries(entries)) {
+      if (String(entry?.certificate_id || "").trim().toUpperCase() === want) {
+        return { pcmBlake3, entry };
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function compactCertJsonForUrl(certJson) {
+  try {
+    const obj = JSON.parse(certJson);
+    const compact = {
+      payload: obj.payload,
+      ed25519_signature: obj.ed25519_signature,
+    };
+    return JSON.stringify(compact);
+  } catch {
+    return certJson;
+  }
+}
+
+function buildShareableVerifyUrl(cp, certJson) {
+  const origin = window.location.origin && window.location.origin !== "null" ? window.location.origin : "https://veridaw.org";
+  const pathname = origin.startsWith("http://127.0.0.1") ? window.location.pathname : "/";
+  const base = origin.startsWith("http://127.0.0.1") ? `${origin}${pathname}` : "https://veridaw.org/";
+  const indexed = cp?.certificate_id ? lookupIndexedEntryById(cp.certificate_id) : null;
+  if (indexed && String(indexed.entry?.status || "").toUpperCase() === "VALID") {
+    return `${base}#id=${encodeURIComponent(indexed.entry.certificate_id)}`;
+  }
+  if (certJson) {
+    const compact = compactCertJsonForUrl(certJson);
+    if (compact.length <= 2100) {
+      return `${base}#v1=${encodeBase64Url(compact)}`;
+    }
+  }
+  return "https://veridaw.org/";
+}
+
 function renderResult(mode, fileName, payload) {
   state.lastAction = { mode, name: fileName, payload };
   const card = el.resultCard();
@@ -321,6 +388,8 @@ function renderResult(mode, fileName, payload) {
   if (expertGrid) expertGrid.textContent = "";
 
   el.certActionsDock().hidden = !state.loadedCertificateJson;
+  if (el.collectorSealShowcase()) el.collectorSealShowcase().hidden = true;
+  state.activeCollectorMeta = null;
 
   if (mode === "portal") {
     el.resultModeLabel().textContent = t("portalMode");
@@ -396,17 +465,51 @@ function renderResult(mode, fileName, payload) {
   el.resultHeadline().textContent =
     mode === "demo"
       ? `${t("demoHeadlinePrefix")}${fileName}`
-      : mode === "certificate"
-        ? `${t("certHeadlinePrefix")}${fileName}`
-        : mode === "match"
-          ? `${t("matchHeadlinePrefix")}${fileName}`
-          : `${t("audioHeadlinePrefix")}${fileName}`;
+      : mode === "indexed"
+        ? `${t("indexedCertHeadlinePrefix")}${fileName}`
+        : mode === "certificate"
+          ? `${t("certHeadlinePrefix")}${fileName}`
+          : mode === "match"
+            ? `${t("matchHeadlinePrefix")}${fileName}`
+            : `${t("audioHeadlinePrefix")}${fileName}`;
 
   addMetric(grid, t("lblEffectiveStatus"), humanStatusLabel(payload.effective_status, isOk));
   if (payload.certificate?.payload) {
     const cp = payload.certificate.payload;
     addMetric(grid, t("lblTierScore"), `${formatTierLabel(cp.tier)} (${cp.score_total}/100)`);
     addMetric(grid, t("lblCraftDesignation"), formatCraftLabel(resolveCraftDesignation(cp)));
+
+    const canShowCollector =
+      isOk &&
+      (tierNorm === "GOLD" || tierNorm === "SILVER" || tierNorm === "BRONZE") &&
+      (effectiveStatus === "VALID" || mode === "demo");
+    if (canShowCollector && el.collectorSealShowcase() && el.collectorSealPreview()) {
+      const certId = String(cp.certificate_id || "VDAW-VERIFIED");
+      const scoreNum = Number(cp.score_total ?? 0);
+      const isDemoSeal = mode === "demo";
+      const issuedTs = Number(cp.issued_at_utc || cp.updated_at_utc || 0);
+      const issuedDate =
+        issuedTs > 0
+          ? new Date(issuedTs * 1000).toISOString().slice(0, 10)
+          : new Date().toISOString().slice(0, 10);
+      const verifyUrl = buildShareableVerifyUrl(cp, state.loadedCertificateJson);
+      const craftLabel = formatCraftLabel(resolveCraftDesignation(cp));
+      state.activeCollectorMeta = {
+        tier: tierNorm,
+        certificateId: certId,
+        scoreTotal: scoreNum,
+        craftLabel,
+        verifyUrl,
+        issuedDate,
+        isDemo: isDemoSeal,
+      };
+      el.collectorSealPreview().src = svgToDataUri(
+        buildDiscStickerSvg({ tier: tierNorm, certificateId: certId, isDemo: isDemoSeal }),
+      );
+      el.collectorSealShowcase().setAttribute("data-tier", tierNorm.toLowerCase());
+      el.collectorSealShowcase().hidden = false;
+      el.copyWebBadgeBtn().textContent = t("copyWebBadgeBtn");
+    }
   }
   if (mode === "match") {
     const matchDesc = payload.pcm_exact_match
@@ -603,18 +706,57 @@ async function handleMatchAudioAgainstCert(file) {
   }
 }
 
-function loadCertificateFromFragmentIfPresent() {
-  const { v1 } = parseHashState();
-  if (!v1) return;
-  try {
-    const certJson = decodeBase64Url(v1);
-    const { isDemo, expectedPk, indexJson } = resolveCertPubkeyOverride(certJson);
-    const parsed = JSON.parse(verify_certificate_json(certJson, indexJson, expectedPk));
-    state.loadedCertificateJson = parsed.ok ? certJson : null;
-    renderResult(isDemo ? "demo" : "certificate", isDemo ? DEMO_SHOWCASE_KEY_ID : "URL #v1", parsed);
-  } catch (err) {
+function handleLoadIndexedCertId(certId) {
+  const found = lookupIndexedEntryById(certId);
+  if (!found) {
     state.loadedCertificateJson = null;
-    renderResult("certificate", "URL #v1", { ok: false, error: String(err) });
+    renderResult("indexed", certId, { ok: false, error: `Certificate ${certId} not found in signed index.` });
+    return;
+  }
+  const { pcmBlake3, entry } = found;
+  const statusNorm = String(entry.status || "").toUpperCase();
+  const isOk = statusNorm !== "REVOKED";
+  const resultPayload = {
+    ok: isOk,
+    effective_status: entry.status,
+    verification_mode: "Signed Index (#id)",
+    pq_verified: Boolean(state.indexReport?.pq_verified),
+    pq_algorithm: state.wasmInfo?.pq_algorithm || "SLH-DSA-SHA2-128s",
+    revocation_index_sequence: state.indexReport?.index_sequence,
+    pcm_audio_blake3: pcmBlake3,
+    certificate: {
+      payload: {
+        certificate_id: entry.certificate_id,
+        tier: entry.tier,
+        score_total: entry.score_total,
+        craft_designation: entry.craft_designation || null,
+        updated_at_utc: entry.updated_at_utc,
+        registry_version: entry.registry_version || null,
+        pcm_blake3: pcmBlake3,
+      },
+    },
+  };
+  state.loadedCertificateJson = null;
+  renderResult("indexed", entry.certificate_id, resultPayload);
+}
+
+function loadCertificateFromFragmentIfPresent() {
+  const { v1, id } = parseHashState();
+  if (v1) {
+    try {
+      const certJson = decodeBase64Url(v1);
+      const { isDemo, expectedPk, indexJson } = resolveCertPubkeyOverride(certJson);
+      const parsed = JSON.parse(verify_certificate_json(certJson, indexJson, expectedPk));
+      state.loadedCertificateJson = parsed.ok ? certJson : null;
+      renderResult(isDemo ? "demo" : "certificate", isDemo ? DEMO_SHOWCASE_KEY_ID : "URL #v1", parsed);
+    } catch (err) {
+      state.loadedCertificateJson = null;
+      renderResult("certificate", "URL #v1", { ok: false, error: String(err) });
+    }
+    return;
+  }
+  if (id) {
+    handleLoadIndexedCertId(id);
   }
 }
 
@@ -1233,7 +1375,7 @@ async function bootstrap() {
   window.addEventListener("hashchange", () => {
     const next = parseHashState();
     if (next.hasExplicitLang && next.lang !== state.lang) setLanguage(next.lang, false);
-    if (next.v1 && state.wasmReady) loadCertificateFromFragmentIfPresent();
+    if ((next.v1 || next.id) && state.wasmReady) loadCertificateFromFragmentIfPresent();
   });
 
   el.pickFileBtn().addEventListener("click", () => el.fileInput().click());
@@ -1251,14 +1393,56 @@ async function bootstrap() {
   });
   el.copyVerifyLinkBtn().addEventListener("click", async () => {
     if (!state.loadedCertificateJson) return;
-    const url = `${window.location.origin}${window.location.pathname}#${state.lang}&v1=${encodeBase64Url(state.loadedCertificateJson)}`;
+    let frag = `#${state.lang}&v1=${encodeBase64Url(compactCertJsonForUrl(state.loadedCertificateJson))}`;
+    if (state.activeCollectorMeta && state.activeCollectorMeta.verifyUrl.includes("#id=")) {
+      frag = `#${state.lang}&id=${encodeURIComponent(state.activeCollectorMeta.certificateId)}`;
+    }
+    const url = `${window.location.origin}${window.location.pathname}${frag}`;
     try {
       await navigator.clipboard.writeText(url);
       el.copyVerifyLinkBtn().textContent = t("copiedVerifyLinkBtn");
     } catch {
-      window.history.replaceState(null, "", `#${state.lang}&v1=${encodeBase64Url(state.loadedCertificateJson)}`);
+      window.history.replaceState(null, "", frag);
       el.copyVerifyLinkBtn().textContent = t("copiedVerifyLinkBtn");
     }
+  });
+  el.downloadCollectorCardBtn().addEventListener("click", () => {
+    const meta = state.activeCollectorMeta;
+    if (!meta) return;
+    void (async () => {
+      const svg = buildCollectorCardSvg(meta);
+      const pngUrl = await renderSvgToPngDataUrl(svg, 1080, 1080);
+      const safeId = meta.certificateId.replace(/[^A-Za-z0-9_-]/g, "_");
+      triggerDownload(pngUrl, `VeriDAW_${meta.tier}_${safeId}_Card.png`);
+    })();
+  });
+  el.downloadStickerBtn().addEventListener("click", () => {
+    const meta = state.activeCollectorMeta;
+    if (!meta) return;
+    void (async () => {
+      const svg = buildDiscStickerSvg(meta);
+      const pngUrl = await renderSvgToPngDataUrl(svg, 1024, 1024);
+      const safeId = meta.certificateId.replace(/[^A-Za-z0-9_-]/g, "_");
+      triggerDownload(pngUrl, `VeriDAW_${meta.tier}_${safeId}_Sticker.png`);
+    })();
+  });
+  el.copyWebBadgeBtn().addEventListener("click", async () => {
+    const meta = state.activeCollectorMeta;
+    if (!meta) return;
+    const htmlBadge = `<a href="${meta.verifyUrl}" target="_blank" rel="noopener noreferrer">VeriDAW Certified ${meta.tier} (${meta.scoreTotal}/100) · ${meta.certificateId}</a>`;
+    try {
+      await navigator.clipboard.writeText(htmlBadge);
+      el.copyWebBadgeBtn().textContent = t("copiedWebBadgeBtn");
+    } catch {
+      el.copyWebBadgeBtn().textContent = t("copiedWebBadgeBtn");
+    }
+  });
+  el.downloadWebBadgeSvgBtn().addEventListener("click", () => {
+    const meta = state.activeCollectorMeta;
+    if (!meta) return;
+    const svg = buildWebBadgeSvg(meta);
+    const safeId = meta.certificateId.replace(/[^A-Za-z0-9_-]/g, "_");
+    triggerDownload(svgToDataUri(svg), `VeriDAW_${meta.tier}_${safeId}_Badge.svg`);
   });
   el.fileInput().addEventListener("change", (ev) => {
     const file = ev.target.files?.[0];

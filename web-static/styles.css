@@ -1584,6 +1584,82 @@ h3 {
   border-top: 1px solid var(--border-subtle);
 }
 
+/* Collector Disc Showcase inside Result Card */
+.collector-seal-showcase {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+  padding: 16px;
+  border-radius: var(--radius-ctl);
+  background: var(--bg-recessed);
+  border: 1px solid var(--border-subtle);
+}
+
+.collector-seal-showcase[data-tier="gold"] {
+  border-color: rgba(245, 183, 66, 0.45);
+}
+
+.collector-seal-showcase[data-tier="silver"] {
+  border-color: rgba(201, 211, 224, 0.42);
+}
+
+.collector-seal-showcase[data-tier="bronze"] {
+  border-color: rgba(217, 132, 78, 0.42);
+}
+
+.collector-seal-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.collector-seal-img {
+  display: block;
+  width: 136px;
+  height: 136px;
+  object-fit: contain;
+}
+
+.collector-seal-copy {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.collector-seal-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.collector-seal-hint {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.collector-seal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .collector-seal-showcase {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+  .collector-seal-actions {
+    justify-content: center;
+  }
+}
+
 @media (max-width: 767px) {
   .studio-pickers-2col,
   .showcase-spotlight-calm {

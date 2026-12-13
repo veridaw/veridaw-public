@@ -18,8 +18,8 @@
   <meta name="twitter:image" content="https://veridaw.org/assets/og-veridaw.png">
   <link rel="canonical" href="https://veridaw.org/">
   <link rel="alternate" type="application/ld+json" href="./software_application.jsonld">
-  <link rel="stylesheet" href="./styles.css?v=20261213e">
-  <script type="module" src="./app.js?v=20261213e"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261213f">
+  <script type="module" src="./app.js?v=20261213f"></script>
 </head>
 <body>
   <main class="master-stage" id="masterStage">
@@ -107,6 +107,30 @@
             <h2 id="resultHeadline">—</h2>
           </div>
           <span class="status-badge" id="statusBadge">—</span>
+        </div>
+
+        <div class="collector-seal-showcase" id="collectorSealShowcase" hidden>
+          <div class="collector-seal-media">
+            <img id="collectorSealPreview" class="collector-seal-img" width="136" height="136" alt="VeriDAW Certified Disc Seal">
+          </div>
+          <div class="collector-seal-copy">
+            <h3 class="collector-seal-title" data-i18n="collectorKitTitle">Shareable Collector Disc</h3>
+            <p class="collector-seal-hint" data-i18n="collectorKitHint">Vector Gold / Silver / Bronze seal with scannable QR proof — generated 100% offline.</p>
+            <div class="collector-seal-actions">
+              <button type="button" class="action-btn action-primary" id="downloadCollectorCardBtn" data-i18n="downloadCollectorCardBtn">
+                Download Collector Card (PNG + QR)
+              </button>
+              <button type="button" class="action-btn action-secondary" id="downloadStickerBtn" data-i18n="downloadStickerBtn">
+                Download Disc Sticker (PNG)
+              </button>
+              <button type="button" class="action-btn action-secondary" id="copyWebBadgeBtn" data-i18n="copyWebBadgeBtn">
+                Copy web badge
+              </button>
+              <button type="button" class="text-link-btn" id="downloadWebBadgeSvgBtn" data-i18n="downloadWebBadgeSvgBtn">
+                Badge .svg
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="metrics-grid metrics-grid-calm" id="metricsGrid"></div>
