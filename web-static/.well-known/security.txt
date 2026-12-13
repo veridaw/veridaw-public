@@ -1,0 +1,4 @@
+Contact: mailto:security@veridaw.org
+Preferred-Languages: fr, en
+Canonical: https://veridaw.org/.well-known/security.txt
+Policy: https://veridaw.org/

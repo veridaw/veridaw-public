@@ -1,0 +1,38 @@
+[package]
+name = "cli-auditor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license-file.workspace = true
+homepage.workspace = true
+repository.workspace = true
+description = "VeriDAW offline zero-knowledge CLI auditor and C2PA JUMBF sealer (`veridaw-cli`)."
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "veridaw-cli"
+path = "src/main.rs"
+
+[dependencies]
+forensic-types = { path = "../forensic-types" }
+adapter-ableton = { path = "../adapter-ableton" }
+dsp-extractor = { path = "../dsp-extractor" }
+c2pa = { workspace = true }
+ciborium = { workspace = true }
+clap = { workspace = true }
+ed25519-dalek = { workspace = true }
+fips205 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+
+[dev-dependencies]
+blake3 = { workspace = true }
+flate2 = { workspace = true }
+hound = { workspace = true }
+wasm-verifier = { path = "../wasm-verifier" }

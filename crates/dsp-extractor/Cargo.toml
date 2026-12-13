@@ -1,0 +1,28 @@
+[package]
+name = "dsp-extractor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license-file.workspace = true
+homepage.workspace = true
+repository.workspace = true
+description = "VeriDAW offline pure-Rust DSP extractor, Welch latent spectral analyzer, zero-phase Butterworth correlation engine, BWF bext parser, and offline C2PA reader"
+
+[dependencies]
+forensic-types = { path = "../forensic-types" }
+blake3 = { workspace = true }
+c2pa = { workspace = true }
+realfft = { workspace = true }
+rustfft = { workspace = true }
+serde = { workspace = true }
+symphonia = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+
+[dev-dependencies]
+hound = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

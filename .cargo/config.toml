@@ -1,0 +1,17 @@
+# VeriDAW Public Workspace Cargo Configuration
+# OPSEC policy: never embed local filesystem paths in this file.
+# Release builds strip debug symbols via Cargo.toml `[profile.release]` (`debug = false`, `strip = "symbols"`).
+# For distributed builds, rustc must remap absolute dependency paths: the WebAssembly bundle is
+# built exclusively via `scripts/build_wasm.ps1` (automatic `--remap-path-prefix`, enforced by the
+# blocking test `published_wasm_bundle_contains_zero_local_filesystem_paths`).
+
+[target.x86_64-pc-windows-gnu]
+linker = "gcc"
+rustflags = ["-C", "link-self-contained=yes"]
+
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg", "getrandom_backend=\"wasm_js\""]
+
+[net]
+# Default Cargo settings; runtime crates are strictly forbidden from any network dependency (enforced by Cargo.lock audit).
+retry = 2

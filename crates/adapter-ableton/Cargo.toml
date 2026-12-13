@@ -1,0 +1,22 @@
+[package]
+name = "adapter-ableton"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license-file.workspace = true
+homepage.workspace = true
+repository.workspace = true
+description = "Streaming, XXE-safe, GZIP-bounded forensic parser for Ableton Live 10, 11, and 12 projects."
+
+[lints]
+workspace = true
+
+[dependencies]
+forensic-types = { path = "../forensic-types" }
+blake3.workspace = true
+flate2.workspace = true
+hex.workspace = true
+quick-xml.workspace = true
+thiserror.workspace = true
+time.workspace = true

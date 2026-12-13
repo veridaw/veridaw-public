@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0.0",
+  "authority_key_id": "veridaw-auth-2026-v1",
+  "authority_public_key": "9112e9066267efb2277fac8a40cfab001aac4c63c92a5031597e0fe23c7c6b4d",
+  "pq_algorithm": "SLH-DSA-SHA2-128s",
+  "pq_authority_key_id": "veridaw-pq-2026-v1",
+  "pq_authority_public_key": "09abfe1d3d4251fb7a076850f1a3f6e9f8339ca73ced78f144f09b85214d7e6f"
+}

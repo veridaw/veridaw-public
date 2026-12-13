@@ -1,0 +1,78 @@
+================================================================================
+NOTICE JURIDIQUE ET LICENCE DU REGISTRE DE GREFFONS VERIDAW (DATABASE_LICENSE)
+================================================================================
+
+Copyright (c) 2026 VeriDAW Project (https://veridaw.org — contact@veridaw.org).
+Tous droits réservés / All rights reserved.
+
+[VERSION FRANÇAISE FAISANT FOI]
+
+1. EXCLUSION DE LA LICENCE GNU AGPLv3
+Les fichiers `plugins_registry.bin` et `plugins_registry.json` (ci-après « la Base
+de Données ») sont expressément EXCLUS du champ d'application de la licence GNU
+Affero General Public License v3.0 applicable au code logiciel public de VeriDAW.
+
+2. PROTECTION AUTONOME (CODE DE LA PROPRIÉTÉ INTELLECTUELLE & DIRECTIVE UE 96/9/CE)
+La Base de Données est protégée de façon indépendante et cumulative par :
+- Le droit d'auteur sur la structure, le choix et la disposition des données
+  (Article L112-3 du Code de la propriété intellectuelle) ;
+- Le droit sui generis des producteurs de bases de données sanctionnant
+  l'investissement substantiel de constitution, de vérification et de présentation
+  du contenu (Articles L341-1 à L343-7 du Code de la propriété intellectuelle,
+  transposant la Directive 96/9/CE du Parlement européen et du Conseil du 11 mars 1996).
+
+3. DROIT D'USAGE STRICTEMENT RESTREINT
+Seule est autorisée la lecture locale, automatisée et non modifiée de la Base de
+Données par le binaire officiel ou le module WebAssembly officiel non modifié du
+projet VeriDAW, exclusivement afin de vérifier les signatures salées BLAKE3 lors
+d'un audit forensique ou d'une vérification C2PA.
+
+4. INTERDICTIONS EXPRESSES ET SANCTIONS (ARTICLE L343-4 CPI)
+Sont strictement interdits sans autorisation écrite préalable du producteur :
+- Toute extraction par transfert permanent ou temporaire de la totalité ou d'une
+  partie qualitativement ou quantitativement substantielle du contenu de la Base
+  de Données sur un autre support, par tout moyen et sous toute forme ;
+- Toute réutilisation par mise à la disposition du public de la totalité ou d'une
+  partie qualitativement ou quantitativement substantielle du contenu ;
+- Toute extraction ou réutilisation répétée et systématique de parties non
+  substantielles excédant manifestement les conditions normales d'utilisation ;
+- Toute attaque par dictionnaire, rétro-ingénierie des condensats salés ou
+  redistribution commerciale tierce.
+Toute atteinte expose son auteur aux sanctions civiles et pénales prévues aux
+Articles L343-1 à L343-7 du Code de la propriété intellectuelle (dont l'Article
+L343-4 prévoyant jusqu'à trois ans d'emprisonnement et 300 000 euros d'amende).
+
+5. LOI APPLICABLE ET JURIDICTION COMPÉTENTE
+La présente notice est régie par le droit français. Tout litige relève de la
+compétence exclusive du Tribunal judiciaire de Paris (Article L331-1 CPI).
+
+--------------------------------------------------------------------------------
+
+[ENGLISH INTERNATIONAL VERSION — FOR INFORMATION ONLY; FRENCH TEXT PREVAILS]
+
+1. EXCLUSION FROM GNU AGPLv3
+The files `plugins_registry.bin` and `plugins_registry.json` ("the Database") are
+expressly EXCLUDED from the GNU Affero General Public License v3.0 governing the
+VeriDAW public software source code.
+
+2. INDEPENDENT COPYRIGHT AND SUI GENERIS DATABASE PROTECTION
+The Database is protected independently and cumulatively under copyright (Article
+L112-3 of the French Intellectual Property Code) and the sui generis database
+maker's right (Articles L341-1 to L343-7 of the French Intellectual Property Code,
+implementing EU Directive 96/9/EC of 11 March 1996).
+
+3. STRICTLY LIMITED PERMITTED USE
+Only automated, unmodified local read-only verification by the official,
+unmodified VeriDAW binary or official WebAssembly module is permitted for local
+forensic verification.
+
+4. PROHIBITED ACTS
+Any extraction, permanent or temporary transfer, redistribution, dictionary
+probing, reuse, or third-party commercial exploitation of all or any substantial
+(or repeatedly and systematically extracted non-substantial) part of the Database
+is strictly prohibited without prior written authorization and is punishable under
+Article L343-4 of the French Intellectual Property Code.
+
+5. GOVERNING LAW AND JURISDICTION
+This notice is governed by French law. Exclusive jurisdiction is vested in the
+Tribunal judiciaire de Paris (Article L331-1 of the French Intellectual Property Code).

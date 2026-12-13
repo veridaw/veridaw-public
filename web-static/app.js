@@ -1,0 +1,1012 @@
+import init, {
+  BrowserProjectSession,
+  audit_ableton_browser_json,
+  preflight_ableton_als_bytes,
+  veridaw_wasm_info_json,
+  verify_audio_against_certificate_json,
+  verify_audio_bytes,
+  verify_certificate_json,
+  verify_registry_bytes,
+  verify_status_index_json,
+} from "./pkg/wasm_verifier.js?v=20261211a";
+import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261209h";
+
+const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261211a", import.meta.url);
+
+const DEMO_SHOWCASE_KEY_ID = "veridaw-demo-showcase-v1";
+const DEMO_SHOWCASE_PUBLIC_KEY =
+  "76258495efb5c2a18985f4c1e1ed1883fc41c747694d665b014816fbb6656e0a";
+
+function parseHashState() {
+  const raw = window.location.hash.replace(/^#/, "");
+  const detected = detectBrowserLanguage();
+  if (!raw) return { lang: detected, hasExplicitLang: false, v1: null };
+  const parts = raw.split("&");
+  let lang = detected;
+  let hasExplicitLang = false;
+  let v1 = null;
+  for (const part of parts) {
+    if (SUPPORTED_LANGS.includes(part)) {
+      lang = part;
+      hasExplicitLang = true;
+    } else if (part.startsWith("v1=") && part.length > 3) {
+      v1 = part.slice(3);
+    }
+  }
+  return { lang, hasExplicitLang, v1 };
+}
+
+function encodeBase64Url(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeBase64Url(b64u) {
+  const padded = b64u.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (b64u.length % 4)) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+const initialHash = parseHashState();
+
+const state = {
+  lang: initialHash.lang,
+  activeTab: "verify",
+  wasmReady: false,
+  wasmInfo: null,
+  statusIndexJson: null,
+  registryBytes: null,
+  indexReport: null,
+  registryReport: null,
+  lastAction: null,
+  loadedCertificateJson: null,
+  studioAlsName: null,
+  studioAlsBytes: null,
+  studioAlsMtimeSec: null,
+  studioFolderMode: false,
+  studioFolderName: null,
+  studioFolderRootAls: [],
+  studioFolderBackups: [],
+  studioFolderAmxds: [],
+  studioFolderFilesByLower: new Map(),
+  studioMasterName: null,
+  studioMasterBytes: null,
+  studioPreflight: null,
+  studioAuditReport: null,
+  studioDigestJson: null,
+};
+
+const el = {
+  trustPill: () => document.getElementById("trustPill"),
+  langSelect: () => document.getElementById("langSelect"),
+  tabVerify: () => document.getElementById("tabVerify"),
+  tabStudio: () => document.getElementById("tabStudio"),
+  verifyPanel: () => document.getElementById("verifyPanel"),
+  studioPanel: () => document.getElementById("studioPanel"),
+  pinnedKeyChip: () => document.getElementById("pinnedKeyChip"),
+  dropzone: () => document.getElementById("dropzone"),
+  fileInput: () => document.getElementById("fileInput"),
+  matchAudioInput: () => document.getElementById("matchAudioInput"),
+  pickFileBtn: () => document.getElementById("pickFileBtn"),
+  loadDemoCertBtn: () => document.getElementById("loadDemoCertBtn"),
+  verifyPortalBtn: () => document.getElementById("verifyPortalBtn"),
+  certActionsDock: () => document.getElementById("certActionsDock"),
+  copyVerifyLinkBtn: () => document.getElementById("copyVerifyLinkBtn"),
+  matchAudioCertBtn: () => document.getElementById("matchAudioCertBtn"),
+  progressWrap: () => document.getElementById("progressWrap"),
+  progressLabel: () => document.getElementById("progressLabel"),
+  progressPercent: () => document.getElementById("progressPercent"),
+  progressBar: () => document.getElementById("progressBar"),
+  progressTrack: () => document.getElementById("progressTrack"),
+  resultCard: () => document.getElementById("resultCard"),
+  resultModeLabel: () => document.getElementById("resultModeLabel"),
+  resultHeadline: () => document.getElementById("resultHeadline"),
+  statusBadge: () => document.getElementById("statusBadge"),
+  metricsGrid: () => document.getElementById("metricsGrid"),
+  rawProofJson: () => document.getElementById("rawProofJson"),
+  studioFolderDrop: () => document.getElementById("studioFolderDrop"),
+  studioFolderInput: () => document.getElementById("studioFolderInput"),
+  studioFolderLabel: () => document.getElementById("studioFolderLabel"),
+  studioAlsSelectWrap: () => document.getElementById("studioAlsSelectWrap"),
+  studioAlsSelect: () => document.getElementById("studioAlsSelect"),
+  studioSingleAlsBtn: () => document.getElementById("studioSingleAlsBtn"),
+  studioAlsInput: () => document.getElementById("studioAlsInput"),
+  studioMasterDrop: () => document.getElementById("studioMasterDrop"),
+  studioMasterInput: () => document.getElementById("studioMasterInput"),
+  studioMasterLabel: () => document.getElementById("studioMasterLabel"),
+  studioPreflightBox: () => document.getElementById("studioPreflightBox"),
+  studioPreflightMsg: () => document.getElementById("studioPreflightMsg"),
+  studioPreflightGrid: () => document.getElementById("studioPreflightGrid"),
+  studioTrackAdviceWrap: () => document.getElementById("studioTrackAdviceWrap"),
+  studioTrackAdviceTitle: () => document.getElementById("studioTrackAdviceTitle"),
+  studioTrackAdviceList: () => document.getElementById("studioTrackAdviceList"),
+  studioStepsList: () => document.getElementById("studioStepsList"),
+  runStudioAuditBtn: () => document.getElementById("runStudioAuditBtn"),
+  downloadDigestBtn: () => document.getElementById("downloadDigestBtn"),
+  studioProgressWrap: () => document.getElementById("studioProgressWrap"),
+  studioProgressLabel: () => document.getElementById("studioProgressLabel"),
+  studioProgressPercent: () => document.getElementById("studioProgressPercent"),
+  studioProgressBar: () => document.getElementById("studioProgressBar"),
+  studioProgressTrack: () => document.getElementById("studioProgressTrack"),
+  studioResultBox: () => document.getElementById("studioResultBox"),
+  studioResultHeadline: () => document.getElementById("studioResultHeadline"),
+  studioStatusBadge: () => document.getElementById("studioStatusBadge"),
+  studioMetricsGrid: () => document.getElementById("studioMetricsGrid"),
+  studioRawDigestJson: () => document.getElementById("studioRawDigestJson"),
+};
+
+function t(key, ...args) {
+  const dict = I18N[state.lang] || I18N.en;
+  const val = dict[key] ?? I18N.en[key];
+  return typeof val === "function" ? val(...args) : val;
+}
+
+function setLanguage(lang, updateHash = true) {
+  state.lang = SUPPORTED_LANGS.includes(lang) ? lang : "en";
+  document.documentElement.lang = state.lang;
+  const sel = el.langSelect();
+  if (sel && sel.value !== state.lang) sel.value = state.lang;
+
+  const activeDict = I18N[state.lang] || I18N.en;
+  for (const node of document.querySelectorAll("[data-i18n]")) {
+    const key = node.getAttribute("data-i18n");
+    const translated = activeDict[key] ?? I18N.en[key];
+    if (key && typeof translated === "string") {
+      node.textContent = translated;
+    }
+  }
+  updateTrustPill();
+
+  if (updateHash) {
+    const parsedHash = parseHashState();
+    const targetHash = parsedHash.v1 ? `#${state.lang}&v1=${parsedHash.v1}` : `#${state.lang}`;
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, "", targetHash);
+    }
+  }
+
+  if (state.lastAction) {
+    renderResult(state.lastAction.mode, state.lastAction.name, state.lastAction.payload);
+  }
+  if (state.studioPreflight) renderStudioPreflight(state.studioPreflight);
+  if (state.studioAuditReport) renderStudioAuditResult(state.studioAuditReport);
+  if (state.studioFolderMode && state.studioFolderName) {
+    el.studioFolderLabel().textContent = `✓ ${state.studioFolderName} (${state.studioAlsName || ""})`;
+  } else if (state.studioAlsName) {
+    el.studioFolderLabel().textContent = `✓ ${state.studioAlsName}`;
+  }
+  if (state.studioMasterName) el.studioMasterLabel().textContent = `✓ ${state.studioMasterName}`;
+}
+
+function setActiveTab(tabName) {
+  state.activeTab = tabName === "studio" ? "studio" : "verify";
+  const isStudio = state.activeTab === "studio";
+  el.tabVerify().setAttribute("aria-selected", String(!isStudio));
+  el.tabStudio().setAttribute("aria-selected", String(isStudio));
+  el.verifyPanel().hidden = isStudio;
+  el.studioPanel().hidden = !isStudio;
+}
+
+function setProgress(pct, label) {
+  const wrap = el.progressWrap();
+  wrap.hidden = false;
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  el.progressBar().style.width = `${clamped}%`;
+  el.progressPercent().textContent = `${clamped} %`;
+  el.progressLabel().textContent = label;
+  el.progressTrack().setAttribute("aria-valuenow", String(clamped));
+}
+
+function updateTrustPill() {
+  const pill = el.trustPill();
+  if (!state.wasmReady) {
+    pill.setAttribute("data-state", "loading");
+    pill.textContent = t("trustLoading");
+    return;
+  }
+  if (state.indexReport?.ok && state.registryReport?.ok) {
+    pill.setAttribute("data-state", "verified");
+    const pqOk = Boolean(state.indexReport.pq_verified || state.registryReport.pq_verified);
+    pill.textContent = t(
+      "trustVerified",
+      state.indexReport.index_sequence ?? 1,
+      state.registryReport.entry_count ?? 0,
+      pqOk,
+    );
+  } else {
+    pill.setAttribute("data-state", "error");
+    pill.textContent = t("trustError");
+  }
+}
+
+function statusTone(status, ok) {
+  if (!ok) return "danger";
+  if (status === "VALID" || status === "ANCHORS_OK") return "valid";
+  if (status === "PROVISIONAL" || status === "REEXAMINATION_REQUIRED") return "warn";
+  if (status === "REVOKED") return "danger";
+  return "muted";
+}
+
+function humanStatusLabel(status, isOk) {
+  if (!isOk) return "ERROR";
+  if (status === "VALID") return t("statusValidHuman");
+  if (status === "PROVISIONAL") return t("statusProvHuman");
+  if (status === "REVOKED") return t("statusRevokedHuman");
+  if (status === "REEXAMINATION_REQUIRED") return t("statusReexamHuman");
+  return t("unindexed");
+}
+
+function formatTierLabel(tier) {
+  const norm = String(tier || "").trim().toUpperCase();
+  if (norm === "GOLD") return t("tierGoldLabel");
+  if (norm === "SILVER") return t("tierSilverLabel");
+  if (norm === "BRONZE") return t("tierBronzeLabel");
+  if (norm === "REJECTED") return t("tierRejectedLabel");
+  return String(tier || "—");
+}
+
+function addMetric(grid, label, value) {
+  const box = document.createElement("div");
+  box.className = "metric-item";
+  const lbl = document.createElement("span");
+  lbl.className = "metric-label";
+  lbl.textContent = label;
+  const val = document.createElement("span");
+  val.className = "metric-value";
+  val.textContent = value;
+  box.append(lbl, val);
+  grid.appendChild(box);
+}
+
+function renderResult(mode, fileName, payload) {
+  state.lastAction = { mode, name: fileName, payload };
+  const card = el.resultCard();
+  card.hidden = false;
+
+  const grid = el.metricsGrid();
+  grid.textContent = "";
+
+  el.certActionsDock().hidden = !state.loadedCertificateJson;
+
+  if (mode === "portal") {
+    el.resultModeLabel().textContent = t("portalMode");
+    const allOk = Boolean(payload.index?.ok && payload.registry?.ok);
+    el.resultHeadline().textContent = allOk ? t("portalHeadlineOk") : t("errorHeadline");
+    const pqPortalOk = Boolean(payload.index?.pq_verified && payload.registry?.pq_verified);
+    const badgeText = allOk ? (pqPortalOk ? "Ed25519 + SLH-DSA VERIFIED" : "Ed25519 VERIFIED") : "ERROR";
+    el.statusBadge().textContent = badgeText;
+    el.statusBadge().setAttribute("data-tone", statusTone("ANCHORS_OK", allOk));
+    el.statusBadge().removeAttribute("data-tier");
+
+    addMetric(
+      grid,
+      t("lblAuthorityKey"),
+      `${payload.info.pinned_authority_key_id} (${payload.info.pinned_authority_public_key.slice(0, 12)}…)`,
+    );
+    addMetric(
+      grid,
+      t("lblPqHybrid"),
+      pqPortalOk ? t("pqHybridOk", payload.info.pq_algorithm) : t("pqLegacyOnly"),
+    );
+    addMetric(grid, t("lblRegistryVer"), payload.registry.registry_version || "—");
+    addMetric(grid, t("lblSaltedCount"), String(payload.registry.entry_count ?? 0));
+    addMetric(grid, t("lblIndexSeq"), `#${payload.index.index_sequence ?? "—"}`);
+    el.rawProofJson().textContent = JSON.stringify(payload, null, 2);
+    return;
+  }
+
+  const isOk = Boolean(payload.ok);
+  const effectiveStatus = payload.effective_status || (isOk ? t("unindexed") : "ERROR");
+  const badgeTone = statusTone(payload.effective_status, isOk);
+  const tierNorm = String(payload.certificate?.payload?.tier || "").trim().toUpperCase();
+  el.resultModeLabel().textContent = payload.verification_mode || mode;
+  el.statusBadge().textContent =
+    mode === "demo" && isOk
+      ? "DEMO · Ed25519 VERIFIED"
+      : payload.pq_verified && isOk
+        ? `${tierNorm ? `${tierNorm} · ` : ""}${effectiveStatus} · PQ`
+        : tierNorm && isOk
+          ? `${tierNorm} · ${effectiveStatus}`
+          : effectiveStatus;
+  el.statusBadge().setAttribute("data-tone", badgeTone);
+  if (isOk && (tierNorm === "GOLD" || tierNorm === "SILVER" || tierNorm === "BRONZE")) {
+    el.statusBadge().setAttribute("data-tier", tierNorm.toLowerCase());
+  } else {
+    el.statusBadge().removeAttribute("data-tier");
+  }
+
+  if (!isOk) {
+    el.resultHeadline().textContent = `${t("errorHeadline")}: ${fileName}`;
+    addMetric(grid, "Error", payload.error || "Unknown verification error");
+    el.rawProofJson().textContent = JSON.stringify(payload, null, 2);
+    return;
+  }
+
+  el.resultHeadline().textContent =
+    mode === "demo"
+      ? `${t("demoHeadlinePrefix")}${fileName}`
+      : mode === "certificate"
+        ? `${t("certHeadlinePrefix")}${fileName}`
+        : mode === "match"
+          ? `${t("matchHeadlinePrefix")}${fileName}`
+          : `${t("audioHeadlinePrefix")}${fileName}`;
+
+  addMetric(grid, t("lblEffectiveStatus"), humanStatusLabel(payload.effective_status, isOk));
+  if (payload.certificate?.payload) {
+    const cp = payload.certificate.payload;
+    addMetric(grid, t("lblTierScore"), `${formatTierLabel(cp.tier)} (${cp.score_total}/100)`);
+  }
+  addMetric(
+    grid,
+    t("lblPqHybrid"),
+    payload.pq_verified ? t("pqHybridOk", payload.pq_algorithm) : t("pqLegacyOnly"),
+  );
+  if (mode === "match") {
+    const matchDesc = payload.pcm_exact_match
+      ? t("exactPcmLabel")
+      : payload.perceptual_match
+        ? t("perceptualMatchLabel")
+        : t("mismatchLabel");
+    const simStr =
+      payload.perceptual_similarity != null
+        ? `${(Number(payload.perceptual_similarity) * 100).toFixed(1)} % (${matchDesc})`
+        : matchDesc;
+    addMetric(grid, t("lblPerceptualSim"), simStr);
+  }
+  if (payload.pcm_format) {
+    const f = payload.pcm_format;
+    addMetric(
+      grid,
+      t("lblFormat"),
+      `${f.sample_rate_hz} Hz · ${f.channels} ch · ${Number(f.duration_seconds).toFixed(2)} s`,
+    );
+  }
+  if (mode === "audio") {
+    addMetric(grid, t("lblC2pa"), payload.has_veridaw_assertion ? t("yes") : t("no"));
+  }
+  addMetric(grid, t("lblPcmHash"), payload.pcm_audio_blake3 || "—");
+  if (payload.revocation_index_sequence != null) {
+    addMetric(grid, t("lblIndexSeq"), `#${payload.revocation_index_sequence}`);
+  }
+  el.rawProofJson().textContent = JSON.stringify(payload, null, 2);
+}
+
+async function loadPortalTrustAnchors() {
+  const [infoRaw, idxResp, regResp] = await Promise.all([
+    Promise.resolve(veridaw_wasm_info_json()),
+    fetch("./data/status_index.signed.json", { cache: "no-store" }),
+    fetch("./data/plugins_registry.bin", { cache: "no-store" }),
+  ]);
+  if (!idxResp.ok) throw new Error(`HTTP ${idxResp.status} fetching status_index.signed.json`);
+  if (!regResp.ok) throw new Error(`HTTP ${regResp.status} fetching plugins_registry.bin`);
+
+  const idxText = await idxResp.text();
+  const regBytes = new Uint8Array(await regResp.arrayBuffer());
+
+  state.wasmInfo = JSON.parse(infoRaw);
+  state.statusIndexJson = idxText;
+  state.registryBytes = regBytes;
+  state.indexReport = JSON.parse(verify_status_index_json(idxText, null));
+  state.registryReport = JSON.parse(verify_registry_bytes(regBytes, null));
+  state.wasmReady = true;
+
+  const pk = state.wasmInfo.pinned_authority_public_key;
+  const pqId = state.wasmInfo.pinned_pq_authority_key_id || "veridaw-pq-2026-v1";
+  el.pinnedKeyChip().textContent = `Ed25519: ${state.wasmInfo.pinned_authority_key_id} (${pk.slice(0, 8)}…) · SLH-DSA: ${pqId}`;
+  updateTrustPill();
+}
+
+async function handleVerifyPortalClick() {
+  try {
+    setProgress(35, t("progressPortal"));
+    await loadPortalTrustAnchors();
+    setProgress(100, t("progressDone"));
+    renderResult("portal", "trust_anchors", {
+      info: state.wasmInfo,
+      index: state.indexReport,
+      registry: state.registryReport,
+    });
+  } catch (err) {
+    setProgress(100, t("progressDone"));
+    renderResult("portal", "trust_anchors", {
+      ok: false,
+      error: String(err),
+      info: state.wasmInfo || {},
+      index: state.indexReport || { ok: false },
+      registry: state.registryReport || { ok: false },
+    });
+  }
+}
+
+async function handleSelectedFile(file) {
+  if (!file) return;
+  try {
+    if (!state.wasmReady) {
+      await init(WASM_BINARY_URL);
+      await loadPortalTrustAnchors();
+    }
+    setProgress(15, t("progressReading", file.name));
+    const isJson = file.name.toLowerCase().endsWith(".json");
+
+    if (isJson) {
+      const text = await file.text();
+      setProgress(65, t("progressWasm"));
+      const parsed = JSON.parse(verify_certificate_json(text, state.statusIndexJson, null));
+      state.loadedCertificateJson = parsed.ok ? text : null;
+      el.copyVerifyLinkBtn().textContent = t("copyVerifyLinkBtn");
+      setProgress(100, t("progressDone"));
+      renderResult("certificate", file.name, parsed);
+    } else {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      setProgress(65, t("progressWasm"));
+      const parsed = JSON.parse(verify_audio_bytes(buf, state.statusIndexJson, null));
+      if (parsed.ok && !parsed.has_veridaw_assertion && state.loadedCertificateJson) {
+        const matched = JSON.parse(
+          verify_audio_against_certificate_json(
+            buf,
+            state.loadedCertificateJson,
+            state.statusIndexJson,
+            null,
+          ),
+        );
+        setProgress(100, t("progressDone"));
+        renderResult("match", file.name, matched);
+        return;
+      }
+      setProgress(100, t("progressDone"));
+      renderResult("audio", file.name, parsed);
+    }
+  } catch (err) {
+    setProgress(100, t("progressDone"));
+    renderResult("audio", file.name, { ok: false, error: String(err) });
+  }
+}
+
+function resolveCertPubkeyOverride(certJson) {
+  try {
+    const obj = JSON.parse(certJson);
+    if (obj?.payload?.authority_key_id === DEMO_SHOWCASE_KEY_ID) {
+      return { isDemo: true, expectedPk: DEMO_SHOWCASE_PUBLIC_KEY, indexJson: null };
+    }
+  } catch {
+    // Let WASM report JSON syntax errors directly.
+  }
+  return { isDemo: false, expectedPk: null, indexJson: state.statusIndexJson };
+}
+
+async function handleLoadDemoCert() {
+  try {
+    if (!state.wasmReady) {
+      await init(WASM_BINARY_URL);
+      await loadPortalTrustAnchors();
+    }
+    setProgress(35, t("progressDemo"));
+    const resp = await fetch("./data/demo_certificate.json", { cache: "no-store" });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching demo_certificate.json`);
+    const demoText = await resp.text();
+    const parsed = JSON.parse(verify_certificate_json(demoText, null, DEMO_SHOWCASE_PUBLIC_KEY));
+    state.loadedCertificateJson = parsed.ok ? demoText : null;
+    el.copyVerifyLinkBtn().textContent = t("copyVerifyLinkBtn");
+    setProgress(100, t("progressDone"));
+    renderResult("demo", DEMO_SHOWCASE_KEY_ID, parsed);
+  } catch (err) {
+    setProgress(100, t("progressDone"));
+    renderResult("demo", DEMO_SHOWCASE_KEY_ID, { ok: false, error: String(err) });
+  }
+}
+
+async function handleMatchAudioAgainstCert(file) {
+  if (!file || !state.loadedCertificateJson) return;
+  try {
+    setProgress(25, t("progressReading", file.name));
+    const buf = new Uint8Array(await file.arrayBuffer());
+    setProgress(70, t("progressWasm"));
+    const { expectedPk, indexJson } = resolveCertPubkeyOverride(state.loadedCertificateJson);
+    const matched = JSON.parse(
+      verify_audio_against_certificate_json(
+        buf,
+        state.loadedCertificateJson,
+        indexJson,
+        expectedPk,
+      ),
+    );
+    setProgress(100, t("progressDone"));
+    renderResult("match", file.name, matched);
+  } catch (err) {
+    setProgress(100, t("progressDone"));
+    renderResult("match", file.name, { ok: false, error: String(err) });
+  }
+}
+
+function loadCertificateFromFragmentIfPresent() {
+  const { v1 } = parseHashState();
+  if (!v1) return;
+  try {
+    const certJson = decodeBase64Url(v1);
+    const { isDemo, expectedPk, indexJson } = resolveCertPubkeyOverride(certJson);
+    const parsed = JSON.parse(verify_certificate_json(certJson, indexJson, expectedPk));
+    state.loadedCertificateJson = parsed.ok ? certJson : null;
+    renderResult(isDemo ? "demo" : "certificate", isDemo ? DEMO_SHOWCASE_KEY_ID : "URL #v1", parsed);
+  } catch (err) {
+    state.loadedCertificateJson = null;
+    renderResult("certificate", "URL #v1", { ok: false, error: String(err) });
+  }
+}
+
+function setStudioProgress(pct, label) {
+  el.studioProgressWrap().hidden = false;
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  el.studioProgressBar().style.width = `${clamped}%`;
+  el.studioProgressPercent().textContent = `${clamped} %`;
+  el.studioProgressLabel().textContent = label;
+  el.studioProgressTrack().setAttribute("aria-valuenow", String(clamped));
+}
+
+function stripRootFolderSegment(file) {
+  const raw = (file.webkitRelativePath || file.name || "").replace(/\\/g, "/");
+  const idx = raw.indexOf("/");
+  if (idx === -1) {
+    return { folderName: "", relPath: raw };
+  }
+  return {
+    folderName: raw.slice(0, idx),
+    relPath: raw.slice(idx + 1),
+  };
+}
+
+function yieldToUi() {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+function renderStudioPreflight(rep) {
+  state.studioPreflight = rep;
+  el.studioPreflightBox().hidden = false;
+  const grid = el.studioPreflightGrid();
+  grid.textContent = "";
+
+  const summaryMsg =
+    state.lang === "fr"
+      ? rep.musician_summary_fr || rep.message_fr
+      : rep.musician_summary_en || rep.message_en;
+  el.studioPreflightMsg().textContent = summaryMsg;
+
+  const adviceWrap = el.studioTrackAdviceWrap();
+  const adviceList = el.studioTrackAdviceList();
+  const stepsList = el.studioStepsList();
+  adviceList.textContent = "";
+  stepsList.textContent = "";
+  adviceWrap.hidden = true;
+
+  if (!rep.ok) return;
+
+  addMetric(grid, "Ableton Live", rep.host_version || "—");
+  addMetric(grid, t("studioTracksLbl"), `${rep.active_midi_tracks} MIDI / ${rep.active_audio_tracks} Audio`);
+  const folderBackupCount = state.studioFolderMode ? state.studioFolderBackups.length : rep.backup_count || 0;
+  addMetric(grid, t("studioBackupsLbl"), `${folderBackupCount}`);
+  if (Array.isArray(rep.required_sample_paths)) {
+    let matchedCount = 0;
+    for (const rp of rep.required_sample_paths) {
+      if (state.studioFolderFilesByLower.has(String(rp).toLowerCase())) {
+        matchedCount += 1;
+      }
+    }
+    addMetric(grid, t("studioMatchedSamplesLbl"), `${matchedCount} / ${rep.required_sample_paths.length}`);
+  }
+  if (rep.unfrozen_midi_tracks_estimate != null) {
+    addMetric(grid, t("studioUnfrozenLbl"), String(rep.unfrozen_midi_tracks_estimate));
+  }
+
+  const tracksToFreeze = Array.isArray(rep.tracks_to_freeze) ? rep.tracks_to_freeze : [];
+  const steps = state.lang === "fr" ? rep.musician_steps_fr : rep.musician_steps_en;
+
+  if (tracksToFreeze.length > 0 || (Array.isArray(steps) && steps.length > 0 && rep.readiness === "FREEZE_RECOMMENDED")) {
+    adviceWrap.hidden = false;
+    el.studioTrackAdviceTitle().textContent = t("studioAdviceTitle");
+    for (const item of tracksToFreeze) {
+      const card = document.createElement("div");
+      card.className = "track-advice-item";
+      card.setAttribute("data-reason", item.reason || "unfrozen_midi_synth");
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "track-advice-name";
+      const badgeTxt =
+        item.reason === "internal_sequencer_no_clips"
+          ? t("studioAdviceSeqBadge")
+          : t("studioAdviceSynthBadge");
+      nameEl.textContent = `${item.track_name} · ${badgeTxt}`;
+
+      const tipEl = document.createElement("span");
+      tipEl.className = "track-advice-tip";
+      tipEl.textContent = state.lang === "fr" ? item.tip_fr : item.tip_en;
+
+      card.append(nameEl, tipEl);
+      adviceList.appendChild(card);
+    }
+    if (Array.isArray(steps)) {
+      for (const st of steps) {
+        const li = document.createElement("li");
+        li.textContent = st;
+        stepsList.appendChild(li);
+      }
+    }
+  }
+}
+
+function renderStudioAuditResult(rep) {
+  state.studioAuditReport = rep;
+  el.studioResultBox().hidden = false;
+  const grid = el.studioMetricsGrid();
+  grid.textContent = "";
+  const badge = el.studioStatusBadge();
+  if (!rep.ok) {
+    badge.textContent = "ERROR";
+    badge.setAttribute("data-tone", "danger");
+    el.studioResultHeadline().textContent = t("errorHeadline");
+    addMetric(grid, "Error", rep.error || "Audit failed");
+    el.studioRawDigestJson().textContent = JSON.stringify(rep, null, 2);
+    el.downloadDigestBtn().disabled = true;
+    return;
+  }
+  const s = rep.summary;
+  badge.textContent = s.class_c_count > 0 ? "VETO" : "DIGEST READY";
+  badge.setAttribute("data-tone", s.class_c_count > 0 ? "danger" : "valid");
+  el.studioResultHeadline().textContent = t("studioAuditDone");
+  addMetric(grid, t("studioRGlobalLbl"), `${Math.round(Number(s.r_global_correlation) * 100)} % (${Number(s.r_global_correlation).toFixed(3)})`);
+  addMetric(grid, t("studioBackupsLbl"), `${s.backup_snapshot_count ?? 0}`);
+  addMetric(
+    grid,
+    t("studioMatchedSamplesLbl"),
+    `${s.matched_local_samples ?? 0} / ${s.total_local_samples ?? 0}`,
+  );
+  addMetric(
+    grid,
+    t("studioRatiosLbl"),
+    `${Math.round((s.freeze_energy_ratio ?? 0) * 100)}% Freeze / ${Math.round((s.recorded_energy_ratio ?? 0) * 100)}% Rec`,
+  );
+  addMetric(
+    grid,
+    t("studioPluginsLbl"),
+    `${s.active_plugins_evaluated - (s.unclassified_plugin_count ?? 0)} / ${s.active_plugins_evaluated}`,
+  );
+  addMetric(grid, t("lblPcmHash"), s.pcm_audio_blake3);
+  if (s.reproducible_core_blake3) {
+    addMetric(grid, t("studioReproHashLbl"), s.reproducible_core_blake3);
+  }
+  const prettyDigest = JSON.stringify(rep.digest, null, 2);
+  state.studioDigestJson = prettyDigest;
+  el.studioRawDigestJson().textContent = prettyDigest;
+  el.downloadDigestBtn().disabled = false;
+}
+
+async function runFolderPreflight(alsEntry) {
+  state.studioAlsName = alsEntry.relPath;
+  state.studioAlsMtimeSec = alsEntry.file.lastModified ? Math.floor(alsEntry.file.lastModified / 1000) : 0;
+  el.studioFolderLabel().textContent = `✓ ${state.studioFolderName || "Folder"} (${alsEntry.relPath})`;
+  setStudioProgress(35, t("studioRunningPreflight"));
+  state.studioAlsBytes = new Uint8Array(await alsEntry.file.arrayBuffer());
+  const session = new BrowserProjectSession();
+  try {
+    const pf = JSON.parse(session.set_main_als(state.studioAlsBytes, state.studioAlsMtimeSec));
+    pf.backup_count = state.studioFolderBackups.length;
+    renderStudioPreflight(pf);
+  } finally {
+    session.free();
+  }
+  setStudioProgress(100, t("progressDone"));
+}
+
+async function handleStudioFolderSelected(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return;
+  if (!state.wasmReady) {
+    await init(WASM_BINARY_URL);
+    await loadPortalTrustAnchors();
+  }
+
+  const rootAls = [];
+  const backups = [];
+  const amxds = [];
+  const byLower = new Map();
+  let folderName = "";
+
+  for (const file of files) {
+    const { folderName: topName, relPath } = stripRootFolderSegment(file);
+    if (!folderName && topName) folderName = topName;
+    if (!relPath) continue;
+    const lower = relPath.toLowerCase();
+    byLower.set(lower, { relPath, file });
+    if (!lower.includes("/") && lower.endsWith(".als")) {
+      rootAls.push({ relPath, file });
+    } else if (lower.startsWith("backup/") && lower.endsWith(".als")) {
+      backups.push({ relPath, file });
+    } else if (lower.endsWith(".amxd") && file.size <= 16 * 1024 * 1024) {
+      amxds.push({ relPath, file });
+    }
+  }
+
+  if (rootAls.length === 0) {
+    state.studioFolderMode = false;
+    el.studioAlsSelectWrap().hidden = true;
+    renderStudioPreflight({
+      ok: false,
+      message_fr: I18N.fr.studioNoAlsInFolder,
+      message_en: I18N.en.studioNoAlsInFolder,
+    });
+    return;
+  }
+
+  rootAls.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
+  backups.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
+
+  state.studioFolderMode = true;
+  state.studioFolderName = folderName || "Ableton Project";
+  state.studioFolderRootAls = rootAls;
+  state.studioFolderBackups = backups;
+  state.studioFolderAmxds = amxds;
+  state.studioFolderFilesByLower = byLower;
+
+  const selectEl = el.studioAlsSelect();
+  selectEl.textContent = "";
+  for (let i = 0; i < rootAls.length; i += 1) {
+    const opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = rootAls[i].relPath;
+    selectEl.appendChild(opt);
+  }
+  el.studioAlsSelectWrap().hidden = rootAls.length <= 1;
+
+  await runFolderPreflight(rootAls[0]);
+}
+
+async function handleStudioAlsSelected(file) {
+  if (!file) return;
+  if (!state.wasmReady) {
+    await init(WASM_BINARY_URL);
+    await loadPortalTrustAnchors();
+  }
+  state.studioFolderMode = false;
+  state.studioFolderName = null;
+  state.studioFolderRootAls = [];
+  state.studioFolderBackups = [];
+  state.studioFolderAmxds = [];
+  state.studioFolderFilesByLower = new Map();
+  el.studioAlsSelectWrap().hidden = true;
+  state.studioAlsName = file.name;
+  state.studioAlsMtimeSec = file.lastModified ? Math.floor(file.lastModified / 1000) : 0;
+  el.studioFolderLabel().textContent = `✓ ${file.name}`;
+  setStudioProgress(35, t("studioRunningPreflight"));
+  state.studioAlsBytes = new Uint8Array(await file.arrayBuffer());
+  const pf = JSON.parse(preflight_ableton_als_bytes(state.studioAlsBytes));
+  renderStudioPreflight(pf);
+  setStudioProgress(100, t("progressDone"));
+}
+
+async function handleStudioMasterSelected(file) {
+  if (!file) return;
+  state.studioMasterName = file.name;
+  el.studioMasterLabel().textContent = `✓ ${file.name}`;
+  state.studioMasterBytes = new Uint8Array(await file.arrayBuffer());
+}
+
+async function handleRunStudioAudit() {
+  if (!state.studioAlsBytes || !state.studioMasterBytes) {
+    renderStudioAuditResult({ ok: false, error: t("studioNeedBoth") });
+    return;
+  }
+  try {
+    if (!state.wasmReady) {
+      await init(WASM_BINARY_URL);
+      await loadPortalTrustAnchors();
+    }
+    const tsSec = Math.floor(Date.now() / 1000);
+
+    if (state.studioFolderMode) {
+      const session = new BrowserProjectSession();
+      try {
+        setStudioProgress(8, t("studioRunningPreflight"));
+        const pf = JSON.parse(session.set_main_als(state.studioAlsBytes, state.studioAlsMtimeSec));
+        if (!pf.ok) {
+          throw new Error(pf.error || "Invalid .als project");
+        }
+
+        const backups =
+          state.studioFolderBackups.length > 256
+            ? state.studioFolderBackups.slice(-256)
+            : state.studioFolderBackups;
+        if (state.studioFolderBackups.length > 256) {
+          el.studioPreflightMsg().textContent = t("studioBackupsTruncated", state.studioFolderBackups.length);
+        }
+        for (let i = 0; i < backups.length; i += 1) {
+          const pct = 10 + Math.round(((i + 1) / Math.max(1, backups.length)) * 22);
+          setStudioProgress(pct, t("studioReadingBackups", i + 1, backups.length));
+          const b = backups[i];
+          const bMtime = b.file.lastModified ? Math.floor(b.file.lastModified / 1000) : 0;
+          const bBytes = new Uint8Array(await b.file.arrayBuffer());
+          session.add_backup_als(b.relPath, bBytes, bMtime);
+          await yieldToUi();
+        }
+
+        for (const amxd of state.studioFolderAmxds) {
+          const amxdBytes = new Uint8Array(await amxd.file.arrayBuffer());
+          session.add_amxd_file(amxd.relPath, amxdBytes);
+        }
+
+        const reqPaths = Array.isArray(pf.required_sample_paths) ? pf.required_sample_paths : [];
+        const matchedEntries = [];
+        for (const rp of reqPaths) {
+          const found = state.studioFolderFilesByLower.get(String(rp).toLowerCase());
+          if (found) matchedEntries.push({ canonRel: String(rp), file: found.file });
+        }
+
+        for (let i = 0; i < matchedEntries.length; i += 1) {
+          const pct = 34 + Math.round(((i + 1) / Math.max(1, matchedEntries.length)) * 46);
+          setStudioProgress(pct, t("studioReadingSamples", i + 1, matchedEntries.length));
+          const item = matchedEntries[i];
+          const rawSample = new Uint8Array(await item.file.arrayBuffer());
+          session.add_sample_file(item.canonRel, rawSample);
+          await yieldToUi();
+        }
+
+        setStudioProgress(85, t("studioRunningAudit"));
+        await yieldToUi();
+        const out = JSON.parse(
+          session.finalize_audit_json(state.studioMasterBytes, state.registryBytes, tsSec),
+        );
+        setStudioProgress(100, t("progressDone"));
+        renderStudioAuditResult(out);
+      } finally {
+        session.free();
+      }
+      return;
+    }
+
+    setStudioProgress(40, t("studioRunningAudit"));
+    const out = JSON.parse(
+      audit_ableton_browser_json(state.studioAlsBytes, state.studioMasterBytes, state.registryBytes, tsSec),
+    );
+    setStudioProgress(100, t("progressDone"));
+    renderStudioAuditResult(out);
+  } catch (err) {
+    setStudioProgress(100, t("progressDone"));
+    renderStudioAuditResult({ ok: false, error: String(err) });
+  }
+}
+
+function wireDropTarget(dropEl, inputEl, onFile) {
+  dropEl.addEventListener("click", () => inputEl.click());
+  dropEl.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      inputEl.click();
+    }
+  });
+  dropEl.addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+    dropEl.classList.add("is-dragover");
+  });
+  dropEl.addEventListener("dragleave", () => dropEl.classList.remove("is-dragover"));
+  dropEl.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    dropEl.classList.remove("is-dragover");
+    const file = ev.dataTransfer?.files?.[0];
+    if (file) void onFile(file);
+  });
+  inputEl.addEventListener("change", (ev) => {
+    const file = ev.target.files?.[0];
+    if (file) void onFile(file);
+    ev.target.value = "";
+  });
+}
+
+async function bootstrap() {
+  setLanguage(state.lang, false);
+  setActiveTab("verify");
+
+  el.tabVerify().addEventListener("click", () => setActiveTab("verify"));
+  el.tabStudio().addEventListener("click", () => setActiveTab("studio"));
+  el.langSelect().addEventListener("change", (ev) => setLanguage(ev.target.value));
+  window.addEventListener("hashchange", () => {
+    const next = parseHashState();
+    if (next.hasExplicitLang && next.lang !== state.lang) setLanguage(next.lang, false);
+    if (next.v1 && state.wasmReady) loadCertificateFromFragmentIfPresent();
+  });
+
+  el.pickFileBtn().addEventListener("click", () => el.fileInput().click());
+  el.loadDemoCertBtn().addEventListener("click", () => {
+    void handleLoadDemoCert();
+  });
+  el.verifyPortalBtn().addEventListener("click", () => {
+    void handleVerifyPortalClick();
+  });
+  el.matchAudioCertBtn().addEventListener("click", () => el.matchAudioInput().click());
+  el.matchAudioInput().addEventListener("change", (ev) => {
+    const file = ev.target.files?.[0];
+    if (file) void handleMatchAudioAgainstCert(file);
+    ev.target.value = "";
+  });
+  el.copyVerifyLinkBtn().addEventListener("click", async () => {
+    if (!state.loadedCertificateJson) return;
+    const url = `${window.location.origin}${window.location.pathname}#${state.lang}&v1=${encodeBase64Url(state.loadedCertificateJson)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      el.copyVerifyLinkBtn().textContent = t("copiedVerifyLinkBtn");
+    } catch {
+      window.history.replaceState(null, "", `#${state.lang}&v1=${encodeBase64Url(state.loadedCertificateJson)}`);
+      el.copyVerifyLinkBtn().textContent = t("copiedVerifyLinkBtn");
+    }
+  });
+  el.fileInput().addEventListener("change", (ev) => {
+    const file = ev.target.files?.[0];
+    if (file) void handleSelectedFile(file);
+    ev.target.value = "";
+  });
+
+  wireDropTarget(el.dropzone(), el.fileInput(), handleSelectedFile);
+  el.studioFolderDrop().addEventListener("click", () => el.studioFolderInput().click());
+  el.studioFolderDrop().addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      el.studioFolderInput().click();
+    }
+  });
+  el.studioFolderInput().addEventListener("change", (ev) => {
+    const fl = ev.target.files;
+    if (fl && fl.length > 0) void handleStudioFolderSelected(fl);
+    ev.target.value = "";
+  });
+  el.studioAlsSelect().addEventListener("change", (ev) => {
+    const idx = Number(ev.target.value);
+    const chosen = state.studioFolderRootAls[idx];
+    if (chosen) void runFolderPreflight(chosen);
+  });
+  el.studioSingleAlsBtn().addEventListener("click", () => el.studioAlsInput().click());
+  el.studioAlsInput().addEventListener("change", (ev) => {
+    const file = ev.target.files?.[0];
+    if (file) void handleStudioAlsSelected(file);
+    ev.target.value = "";
+  });
+  wireDropTarget(el.studioMasterDrop(), el.studioMasterInput(), handleStudioMasterSelected);
+
+  el.runStudioAuditBtn().addEventListener("click", () => {
+    void handleRunStudioAudit();
+  });
+  el.downloadDigestBtn().addEventListener("click", () => {
+    if (!state.studioDigestJson) return;
+    const blob = new Blob([state.studioDigestJson], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "veridaw_forensic_digest.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  try {
+    await init(WASM_BINARY_URL);
+    await loadPortalTrustAnchors();
+    loadCertificateFromFragmentIfPresent();
+  } catch (err) {
+    state.wasmReady = false;
+    updateTrustPill();
+    el.resultCard().hidden = false;
+    renderResult("portal", "bootstrap", {
+      ok: false,
+      error: String(err),
+      info: {},
+      index: { ok: false },
+      registry: { ok: false },
+    });
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  void bootstrap();
+});

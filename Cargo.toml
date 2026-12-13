@@ -1,0 +1,56 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/forensic-types",
+    "crates/adapter-ableton",
+    "crates/dsp-extractor",
+    "crates/cli-auditor",
+    "crates/wasm-verifier",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["VeriDAW Project <contact@veridaw.org>"]
+license-file = "LICENSE"
+homepage = "https://veridaw.org"
+repository = "https://github.com/veridaw/veridaw"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[workspace.dependencies]
+blake3 = { version = "1.8.7", default-features = false, features = ["std"] }
+c2pa = { version = "0.92.2", default-features = false, features = ["rust_native_crypto"] }
+ciborium = "0.2.2"
+clap = { version = "4.6.9", features = ["derive"] }
+ed25519-dalek = { version = "2.2.0", default-features = false, features = ["fast", "std"] }
+fips205 = { version = "0.5.0", default-features = false, features = ["slh-dsa-sha2-128s"] }
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+hex = "0.4.3"
+hound = "3.5.1"
+quick-xml = "0.42.0"
+realfft = "3.5.1"
+rustfft = "6.4.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.10.9"
+symphonia = { version = "0.6.1", default-features = false, features = ["wav", "flac", "aiff", "pcm"] }
+thiserror = "2.0.21"
+time = { version = "0.3.55", default-features = false, features = ["std", "parsing", "macros"] }
+wasm-bindgen = "0.2.130"
+
+[profile.release]
+debug = false
+strip = "symbols"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1

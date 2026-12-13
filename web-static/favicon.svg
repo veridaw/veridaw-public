@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="VeriDAW Swiss Phase Seal">
+  <style>
+    .v-arm { fill: #141418; }
+    @media (prefers-color-scheme: dark) {
+      .v-arm { fill: #F4F4F6; }
+    }
+  </style>
+  <g id="symbol">
+    <g id="left-arm">
+      <path class="v-arm" d="M 12.00 18.00 L 36.57 18.00 L 56.78 54.53 L 44.49 76.74 Z"/>
+    </g>
+    <g id="right-arm">
+      <path class="v-arm" d="M 91.43 18.00 L 116.00 18.00 L 83.51 76.74 L 71.22 54.53 Z"/>
+    </g>
+    <g id="apex-keystone">
+      <path d="M 64.00 58.00 L 78.94 85.00 L 64.00 112.00 L 49.06 85.00 Z" fill="#FF6A3D"/>
+    </g>
+  </g>
+</svg>

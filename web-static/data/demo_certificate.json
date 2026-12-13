@@ -1,0 +1,28 @@
+{
+  "payload": {
+    "schema_version": "1.0.0",
+    "certificate_id": "VDAW-2245EFC5762EE599",
+    "pcm_audio_blake3": "1976d4ed6a12d88ae86589b08eb75101d43c493e2e2b1ec5d17cf484c6c09cb2",
+    "als_project_tree_blake3": "9de78ff08c54fee2c7430828e4af62f7bcc5c25b610094ea67f9fbc851ec09c6",
+    "digest_canonical_blake3": "2245efc5762ee5999ccb4326b44c1a31709c3cb992f323336acff7c6f89ba65a",
+    "issued_at_utc": 1796242331,
+    "status": "VALID",
+    "tier": "BRONZE",
+    "scoring_profile": "hardware_or_frozen",
+    "score_total": 68,
+    "registry_version": "2026.12.02-v2",
+    "extractor_version_sha256": "a522b957eab285c80299d067ab7272c7f2001ecd5e6ed48f9fda386b4968a00b",
+    "engine_logic_sha256": "bb0004fbcde864cc9e0db1579c8ef9721e327908d8a8b915893a6a89d8d07607",
+    "has_class_b_assist_mention": false,
+    "unclassified_plugin_count": 0,
+    "authority_key_id": "veridaw-demo-showcase-v1",
+    "perceptual_fingerprint": {
+      "algorithm": "veridaw-subband-energy-diff-v1",
+      "hop_seconds_x1000": 500,
+      "frame_count": 23,
+      "bit_blocks_hex": "8f2da89a70d257658f2da89a70d257658f2da89a70d257658f2da89a70d257658f2da89a70d257658f2da89a70d257658f2da89a70d257658f2da89a70d257658f2da89a70d257658f2da89a70d257658f2da89a70d257658f2da89a"
+    }
+  },
+  "authority_public_key": "76258495efb5c2a18985f4c1e1ed1883fc41c747694d665b014816fbb6656e0a",
+  "ed25519_signature": "d1323d075ab3b359601f1c600916a084adabd6a02d7b533a1a27af3fe6981d7ee9d9090e6333599504a7e65739229997b329b21433d36c0f500c44164d756604"
+}
