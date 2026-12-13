@@ -34,8 +34,44 @@ pub struct SealedVerificationReport {
     pub effective_status: CertificateStatus,
     /// Sequence number of the verified revocation index if one was consulted.
     pub revocation_index_sequence: Option<u64>,
-    /// Authoritative reason code from the revocation index if matched.
+    /// Authorized reason code from the revocation index if matched.
     pub status_reason_code: Option<String>,
+    /// True when the outer `C2PA` manifest store cryptographic integrity passed (`Valid` or `Trusted`,
+    /// or failed solely on external X.509 trust-list warnings without any hash/signature mismatch).
+    #[serde(default)]
+    pub c2pa_envelope_valid: bool,
+    /// Raw outer `C2PA` validation state (`"trusted"`, `"valid"`, or `"invalid"`).
+    #[serde(default)]
+    pub c2pa_validation_state: String,
+}
+
+/// Evaluates whether a `C2PA` [`Reader`] shows intact outer cryptographic hashes and signatures.
+#[must_use]
+pub fn evaluate_c2pa_envelope_integrity(reader: &Reader) -> (bool, String) {
+    let state_str = match reader.validation_state() {
+        c2pa::ValidationState::Trusted => "trusted",
+        c2pa::ValidationState::Valid => "valid",
+        c2pa::ValidationState::Invalid => "invalid",
+    };
+    let has_crypto_failure = reader.validation_status().is_some_and(|statuses| {
+        statuses.iter().any(|st| {
+            !st.passed()
+                && (st.code().contains("mismatch")
+                    || st.code().contains("corrupt")
+                    || st.code().contains("tamper")
+                    || st.code().contains("claimSignature.invalid")
+                    || st.code().contains("jumbf"))
+        })
+    });
+    let valid = if matches!(reader.validation_state(), c2pa::ValidationState::Invalid) {
+        // Check whether Invalid was caused only by external X.509 trust-list absence vs real tampering.
+        reader
+            .validation_status()
+            .is_some_and(|statuses| !statuses.is_empty() && !has_crypto_failure)
+    } else {
+        !has_crypto_failure
+    };
+    (valid, state_str.to_owned())
 }
 
 /// Resolves the `C2PA` MIME type strictly for sealable lossless audio containers (`WAV`, `FLAC`).
@@ -137,6 +173,7 @@ pub fn inspect_sealed_audio(
     let reader = Reader::default()
         .with_stream(mime, Cursor::new(audio_bytes))
         .map_err(|err| AuditorError::C2paSealFailed(err.to_string()))?;
+    let (c2pa_envelope_valid, c2pa_validation_state) = evaluate_c2pa_envelope_integrity(&reader);
     let manifest = reader
         .active_manifest()
         .ok_or(AuditorError::C2paAssertionMissing)?;
@@ -181,5 +218,7 @@ pub fn inspect_sealed_audio(
         effective_status,
         revocation_index_sequence,
         status_reason_code,
+        c2pa_envelope_valid,
+        c2pa_validation_state,
     })
 }

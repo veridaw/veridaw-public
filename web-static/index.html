@@ -3,38 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="VeriDAW — Client-side offline human authenticity verifier and Ableton Live studio companion.">
+  <meta name="description" content="VeriDAW — Prove your music is human. 100% offline on your computer with zero uploads.">
   <meta name="referrer" content="no-referrer">
-  <title>VeriDAW — Studio Human Authenticity</title>
+  <title>VeriDAW — Prove Your Music Is Human</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=20261209h">
   <link rel="icon" href="./favicon.ico" sizes="48x48">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="VeriDAW — Proof of Human Music">
-  <meta property="og:description" content="Client-side offline human authenticity verifier and Ableton Live studio companion.">
+  <meta property="og:title" content="VeriDAW — Prove Your Music Is Human">
+  <meta property="og:description" content="100% offline on your computer · Free · Your audio never leaves your disk.">
   <meta property="og:url" content="https://veridaw.org/">
   <meta property="og:image" content="https://veridaw.org/assets/og-veridaw.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://veridaw.org/assets/og-veridaw.png">
   <link rel="canonical" href="https://veridaw.org/">
   <link rel="alternate" type="application/ld+json" href="./software_application.jsonld">
-  <link rel="stylesheet" href="./styles.css?v=20261213c">
-  <script type="module" src="./app.js?v=20261213c"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261213e">
+  <script type="module" src="./app.js?v=20261213e"></script>
 </head>
 <body>
   <main class="master-stage" id="masterStage">
-    <header class="top-bar surface-card">
+    <header class="top-bar">
       <div class="brand-cluster">
-        <img src="./assets/veridaw-logo-mark.svg" alt="VeriDAW" class="brand-mark" width="40" height="40">
-        <div class="brand-copy">
-          <span class="brand-name">VeriDAW</span>
-          <span class="brand-tag" data-i18n="brandTag">Certify the human origin of your music</span>
-        </div>
+        <img src="./assets/veridaw-logo-mark.svg" alt="VeriDAW" class="brand-mark" width="34" height="34">
+        <span class="brand-name">VeriDAW</span>
       </div>
 
       <div class="status-controls">
         <a class="header-showcase-btn" id="headerShowcaseLink" href="https://veridaw.com" target="_blank" rel="noopener noreferrer" data-i18n="headerShowcaseBtn">
-          ★ Showcase · veridaw.com ↗
+          Showcase ↗
         </a>
         <span class="trust-pill" id="trustPill" data-state="loading" data-i18n="trustLoading">
           Preparing offline tool…
@@ -54,114 +51,47 @@
       </div>
     </header>
 
-    <nav class="mode-tabs surface-card" id="modeTabs" role="tablist" aria-label="Workspace modes">
+    <section class="hero-minimal" aria-labelledby="heroTitle">
+      <h1 id="heroTitle" data-i18n="heroTitle">Prove your music is human.</h1>
+      <p class="hero-lead" data-i18n="heroLead">
+        100% offline on your computer · Free · Your audio never leaves your disk.
+      </p>
+    </section>
+
+    <nav class="mode-tabs" id="modeTabs" role="tablist" aria-label="Workspace modes">
       <button type="button" role="tab" class="mode-tab-btn" id="tabVerify" aria-selected="true" aria-controls="verifyPanel">
-        <svg class="tab-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-        <span data-i18n="tabVerify">Vérifier un morceau</span>
+        <svg class="tab-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span data-i18n="tabVerify">Verify a track</span>
       </button>
       <button type="button" role="tab" class="mode-tab-btn" id="tabStudio" aria-selected="false" aria-controls="studioPanel">
-        <svg class="tab-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
-        <span data-i18n="tabStudio">Certifier mon projet Ableton</span>
+        <svg class="tab-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+        <span data-i18n="tabStudio">Certify Ableton project</span>
       </button>
     </nav>
 
-    <section class="hero-card surface-card" aria-labelledby="heroTitle">
-      <div class="hero-layout">
-        <div class="hero-copy">
-          <span class="eyebrow" data-i18n="eyebrow">100 % LOCAL · ABLETON LIVE SAFE · POST-QUANTUM</span>
-          <h1 id="heroTitle" data-i18n="heroTitle">Prouvez que votre musique a été créée par un humain</h1>
-          <p class="hero-lead" data-i18n="heroLead">
-            Votre audio ne quitte jamais votre ordinateur. Déposez un morceau ou votre dossier Ableton Live : tout est vérifié localement, sans rien envoyer sur Internet et sans jamais toucher ni interrompre Ableton Live.
-          </p>
-          <div class="tier-medals" aria-label="Paliers de certification">
-            <span class="tier-medal tier-gold" data-i18n="tierGoldBadge">OR · GOLD 80–100</span>
-            <span class="tier-medal tier-silver" data-i18n="tierSilverBadge">ARGENT · SILVER 65–79</span>
-            <span class="tier-medal tier-bronze" data-i18n="tierBronzeBadge">BRONZE 50–64</span>
-          </div>
-          <div class="craft-scale-strip" aria-label="Équilibre création humaine et IA">
-            <span class="craft-scale-label" data-i18n="craftScaleTitle">Équilibre 4 niveaux :</span>
-            <span class="craft-pill craft-pill-pure" data-i18n="craftScalePure">100 % Humain (OR)</span>
-            <span class="craft-pill craft-pill-tech" data-i18n="craftScaleTech">Aide Mix/Auto (OR)</span>
-            <span class="craft-pill craft-pill-co" data-i18n="craftScaleCo">Co-Compo IA (Max ARGENT)</span>
-            <span class="craft-pill craft-pill-veto" data-i18n="craftScaleVeto">IA Autonome (VETO)</span>
-          </div>
-        </div>
-
-        <aside class="hero-console" aria-label="Local verification pipeline">
-          <div class="console-head">
-            <span class="console-dot" aria-hidden="true"></span>
-            <span class="console-title" data-i18n="consoleTitle">CHAÎNE DE PREUVE LOCALE (0 UPLOAD)</span>
-          </div>
-          <div class="console-stack">
-            <div class="console-module">
-              <div class="console-mod-top">
-                <strong data-i18n="consoleMod1Title">01 · PROJET ABLETON</strong>
-                <span class="console-tag console-tag-amber" data-i18n="consoleMod1Tag">LECTURE SEULE</span>
-              </div>
-              <span class="console-mod-desc" data-i18n="consoleMod1Desc">.als + Backup/ + stems optionnels (zéro gel requis)</span>
-            </div>
-            <div class="console-module">
-              <div class="console-mod-top">
-                <strong data-i18n="consoleMod2Title">02 · CORRÉLATION DSP f64</strong>
-                <span class="console-tag console-tag-emerald" data-i18n="consoleMod2Tag">0 ENVOI</span>
-              </div>
-              <span class="console-mod-desc" data-i18n="consoleMod2Desc">Waveform + spectre Welch + sonde C2PA</span>
-            </div>
-            <div class="console-module">
-              <div class="console-mod-top">
-                <strong data-i18n="consoleMod3Title">03 · SCEAU CRYPTO HYBRIDE</strong>
-                <span class="console-tag console-tag-gold" data-i18n="consoleMod3Tag">POST-QUANTIQUE</span>
-              </div>
-              <span class="console-mod-desc" data-i18n="consoleMod3Desc">Ed25519 + SLH-DSA NIST FIPS 205</span>
-            </div>
-          </div>
-        </aside>
-      </div>
-
-      <div class="steps-strip">
-        <div class="step-pill">
-          <strong data-i18n="step1Title">1. Zéro envoi sur Internet</strong>
-          <span data-i18n="step1Body">Votre musique reste sur votre PC ou Mac, même en Mode Avion.</span>
-        </div>
-        <div class="step-pill">
-          <strong data-i18n="step2Title">2. Ableton Live intact</strong>
-          <span data-i18n="step2Body">Lecture seule sur vos fichiers : votre session en cours n'est jamais modifiée ni coupée.</span>
-        </div>
-        <div class="step-pill">
-          <strong data-i18n="step3Title">3. Certificat OR, ARGENT ou BRONZE</strong>
-          <span data-i18n="step3Body">Un lien de partage vérifiable à vie et une protection résistante au futur.</span>
-        </div>
-      </div>
-    </section>
-
     <div id="verifyPanel" class="tab-panel" role="tabpanel" aria-labelledby="tabVerify">
       <section class="verifier-card surface-card" aria-labelledby="verifierTitle">
-        <div class="section-head">
-          <h2 id="verifierTitle" data-i18n="verifierTitle">Vérifier un morceau ou un certificat</h2>
-        </div>
+        <h2 id="verifierTitle" class="sr-only" data-i18n="verifierTitle">Verify a track or certificate</h2>
 
-        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-describedby="dropzoneHint">
-          <p class="dropzone-title" data-i18n="dropzoneTitle">Déposez votre morceau (.wav, .flac, .aiff) ou un certificat (.json)</p>
-          <p class="dropzone-sub" id="dropzoneHint" data-i18n="dropzoneHint">Vérification directe dans votre navigateur — aucun fichier envoyé, aucun cookie.</p>
+        <div class="dropzone dropzone-hero" id="dropzone" tabindex="0" role="button" aria-describedby="dropzoneHint">
+          <p class="dropzone-title" data-i18n="dropzoneTitle">Drop your track, certificate, or Ableton folder here</p>
+          <p class="dropzone-sub" id="dropzoneHint" data-i18n="dropzoneHint">Works even in Airplane Mode · Zero uploads · No account</p>
           <input type="file" id="fileInput" class="sr-only" accept=".wav,.flac,.aiff,.aif,.json">
         </div>
 
-        <div class="actions-dock actions-dock-3">
+        <div class="actions-dock">
           <button type="button" class="action-btn action-primary" id="pickFileBtn" data-i18n="pickFileBtn">
-            Choisir un fichier
+            Choose a file
           </button>
           <button type="button" class="action-btn action-secondary" id="loadDemoCertBtn" data-i18n="loadDemoCertBtn">
-            Voir un exemple vérifié
-          </button>
-          <button type="button" class="action-btn action-secondary" id="verifyPortalBtn" data-i18n="verifyPortalBtn">
-            Vérifier l'authenticité du portail
+            Try with a verified example
           </button>
           <input type="file" id="matchAudioInput" class="sr-only" accept=".wav,.flac,.aiff,.aif">
         </div>
 
         <div class="progress-panel" id="progressWrap" hidden>
           <div class="progress-meta">
-            <span id="progressLabel" data-i18n="progressIdle">Prêt</span>
+            <span id="progressLabel" data-i18n="progressIdle">Ready</span>
             <span id="progressPercent">0 %</span>
           </div>
           <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack">
@@ -173,27 +103,31 @@
       <section class="result-card surface-card" id="resultCard" hidden aria-live="polite">
         <div class="result-header">
           <div>
-            <span class="eyebrow" id="resultModeLabel">RÉSULTAT DE VÉRIFICATION</span>
+            <span class="eyebrow sr-only" id="resultModeLabel">Verification</span>
             <h2 id="resultHeadline">—</h2>
           </div>
           <span class="status-badge" id="statusBadge">—</span>
         </div>
 
-        <div class="metrics-grid" id="metricsGrid"></div>
+        <div class="metrics-grid metrics-grid-calm" id="metricsGrid"></div>
 
         <div class="actions-dock" id="certActionsDock" hidden>
-          <button type="button" class="action-btn action-secondary" id="copyVerifyLinkBtn" data-i18n="copyVerifyLinkBtn">
-            Copier le lien de partage
+          <button type="button" class="action-btn action-primary" id="copyVerifyLinkBtn" data-i18n="copyVerifyLinkBtn">
+            Copy proof link
           </button>
-          <button type="button" class="action-btn action-primary" id="matchAudioCertBtn" data-i18n="matchAudioCertBtn">
-            Comparer avec un autre fichier audio
+          <button type="button" class="action-btn action-secondary" id="matchAudioCertBtn" data-i18n="matchAudioCertBtn">
+            Compare with audio file
           </button>
         </div>
 
         <details class="raw-proof-details">
-          <summary data-i18n="rawProofSummary">Détails techniques et preuve cryptographique (Experts)</summary>
+          <summary data-i18n="rawProofSummary">Technical details &amp; verification proof (Experts)</summary>
           <div class="expert-details-body">
+            <div class="metrics-grid" id="expertMetricsGrid"></div>
             <span class="pinned-key-chip" id="pinnedKeyChip">Ed25519: veridaw-auth-2026-v1 · SLH-DSA: veridaw-pq-2026-v1</span>
+            <p class="threat-inline-note">
+              <a href="https://github.com/veridaw/veridaw-public/blob/main/THREAT_MODEL.md" target="_blank" rel="noopener noreferrer" data-i18n="threatModelLink">Threat Model &amp; Guarantees ↗</a>
+            </p>
             <pre class="raw-json" id="rawProofJson"></pre>
           </div>
         </details>
@@ -202,97 +136,99 @@
 
     <section class="verifier-card surface-card" id="studioPanel" role="tabpanel" aria-labelledby="tabStudio" hidden>
       <div class="section-head">
-        <h2 data-i18n="studioTitle">Certifier votre projet Ableton Live</h2>
-        <span class="airplane-badge" data-i18n="studioBadge">✈️ Mode Avion · 0 installation · 0 envoi</span>
+        <h2 data-i18n="studioTitle">Certify your Ableton project</h2>
+        <span class="airplane-badge" data-i18n="studioBadge">Airplane Mode · Ableton untouched</span>
       </div>
 
-      <div class="studio-safety-strip" data-i18n="studioSafetyStrip">
-        🛡️ Ableton Live peut rester ouvert : VeriDAW lit uniquement vos fichiers sur disque, sans rien modifier, enregistrer ni fermer.
-      </div>
-
-      <div class="studio-sandbox-tip">
-        <p class="studio-sandbox-text" data-i18n="studioSandboxTipText">
-          Nouveau ? Testez d'abord en 15 secondes en Mode Avion sur une esquisse Ableton sans importance ou avec notre kit démo prêt à l'emploi (relancez deux fois pour vérifier la reproductibilité exacte).
-        </p>
-        <a
-          class="action-btn action-secondary sandbox-kit-btn"
-          id="downloadDemoKitBtn"
-          href="./data/veridaw_demo_sandbox_kit.zip"
-          download="VeriDAW_Demo_Sandbox_Kit.zip"
-          data-i18n="downloadDemoKitBtn"
-        >
-          Télécharger la séquence test sans importance (6,6 Mo)
-        </a>
-      </div>
-
-      <p class="hero-lead" data-i18n="studioLead">
-        Rien à installer sur Windows, macOS ou Linux : sélectionnez votre projet Ableton, votre export master final, et optionnellement vos stems ou un témoin VeriDAW Tap pour l'OR direct. Votre projet 100 % MIDI/VST est éligible à l'ARGENT Structurel sans aucune manipulation.
+      <p class="hero-lead studio-lead-calm" data-i18n="studioLead">
+        Nothing to install. Pick your Ableton folder and final master export — Ableton stays untouched and no freezing is required.
       </p>
 
-      <div class="studio-pickers">
+      <div class="studio-pickers studio-pickers-2col">
         <div class="studio-step-col">
           <div class="dropzone studio-drop" id="studioFolderDrop" tabindex="0" role="button">
-            <p class="dropzone-title" id="studioFolderLabel" data-i18n="studioFolderPick">1. Choisir le dossier du projet Ableton</p>
-            <p class="dropzone-sub" data-i18n="studioFolderHint">Lit sur place votre .als, le dossier Backup/ et Samples/ sans rien modifier.</p>
+            <p class="dropzone-title" id="studioFolderLabel" data-i18n="studioFolderPick">1. Pick your Ableton project folder</p>
+            <p class="dropzone-sub" data-i18n="studioFolderHint">Reads .als, Backup/ and Samples/ without changing anything.</p>
             <input type="file" id="studioFolderInput" class="sr-only" webkitdirectory multiple>
           </div>
           <div class="studio-select-wrap" id="studioAlsSelectWrap" hidden>
-            <label class="studio-select-label" for="studioAlsSelect" data-i18n="studioAlsChoose">Version .als à analyser :</label>
+            <label class="studio-select-label" for="studioAlsSelect" data-i18n="studioAlsChoose">Version (.als):</label>
             <select id="studioAlsSelect" class="studio-select"></select>
           </div>
-          <button type="button" class="action-btn action-secondary studio-fallback-btn" id="studioSingleAlsBtn" data-i18n="studioSingleAlsBtn">
-            Ou choisir juste un fichier .als seul
+          <button type="button" class="text-link-btn" id="studioSingleAlsBtn" data-i18n="studioSingleAlsBtn">
+            Or pick a single .als file
           </button>
           <input type="file" id="studioAlsInput" class="sr-only" accept=".als">
         </div>
 
         <div class="studio-step-col">
           <div class="dropzone studio-drop" id="studioMasterDrop" tabindex="0" role="button">
-            <p class="dropzone-title" id="studioMasterLabel" data-i18n="studioMasterPick">2. Choisir votre export audio final (.wav, .flac, .aiff)</p>
-            <p class="dropzone-sub" data-i18n="studioMasterHint">Votre master reste 100 % sur votre ordinateur.</p>
+            <p class="dropzone-title" id="studioMasterLabel" data-i18n="studioMasterPick">2. Pick your final audio export (.wav, .flac, .aiff)</p>
+            <p class="dropzone-sub" data-i18n="studioMasterHint">Your master stays 100% on your computer.</p>
             <input type="file" id="studioMasterInput" class="sr-only" accept=".wav,.flac,.aiff,.aif">
           </div>
         </div>
-
-        <div class="studio-step-col">
-          <div class="dropzone studio-drop" id="studioStemsDrop" tabindex="0" role="button">
-            <p class="dropzone-title" id="studioStemsLabel" data-i18n="studioStemsPick">3. Dossier de stems ou témoin .vdawtap (optionnel — pour palier OR)</p>
-            <p class="dropzone-sub" data-i18n="studioStemsHint">Tout dossier WAV/FLAC/AIFF ou témoin VeriDAW Tap. Zéro manipulation Ableton pour ARGENT.</p>
-            <input type="file" id="studioStemsInput" class="sr-only" webkitdirectory multiple>
-          </div>
-          <button type="button" class="action-btn action-secondary studio-fallback-btn" id="studioStemsMultiFilesBtn" data-i18n="studioStemsFilesBtn">
-            Ou choisir plusieurs stems / .vdawtap
-          </button>
-          <input type="file" id="studioStemsFilesInput" class="sr-only" accept=".wav,.flac,.aiff,.aif,.vdawtap" multiple>
-          <button type="button" class="action-btn action-secondary studio-fallback-btn" id="studioStemsClearBtn" data-i18n="studioStemsClearBtn" hidden>
-            Effacer stems / témoin
-          </button>
-        </div>
       </div>
 
-      <div class="studio-preflight-box" id="studioPreflightBox" hidden aria-live="polite">
-        <span class="eyebrow" data-i18n="studioPreflightEyebrow">VÉRIFICATION RAPIDE DU PROJET</span>
-        <p class="studio-preflight-msg" id="studioPreflightMsg">—</p>
-        <div class="metrics-grid" id="studioPreflightGrid"></div>
-        <div class="track-advice-wrap" id="studioTrackAdviceWrap" hidden>
-          <span class="track-advice-title" id="studioTrackAdviceTitle">Détails des pistes instrument (zéro manipulation requise)</span>
-          <div class="track-advice-list" id="studioTrackAdviceList"></div>
-          <ol class="track-steps-list" id="studioStepsList"></ol>
+      <details class="optional-stems-drawer" id="optionalStemsDrawer">
+        <summary data-i18n="optionalStemsSummary">+ Optional: add exported stems for GOLD</summary>
+        <div class="optional-stems-body">
+          <div class="dropzone studio-drop" id="studioStemsDrop" tabindex="0" role="button">
+            <p class="dropzone-title" id="studioStemsLabel" data-i18n="studioStemsPick">3. Stems folder or .vdawtap witness (optional — for GOLD)</p>
+            <p class="dropzone-sub" data-i18n="studioStemsHint">Drop any WAV/FLAC/AIFF stems folder or VeriDAW Tap witness.</p>
+            <input type="file" id="studioStemsInput" class="sr-only" webkitdirectory multiple>
+          </div>
+          <div class="optional-stems-actions">
+            <button type="button" class="action-btn action-secondary studio-fallback-btn" id="studioStemsMultiFilesBtn" data-i18n="studioStemsFilesBtn">
+              Or select multiple stems / .vdawtap
+            </button>
+            <input type="file" id="studioStemsFilesInput" class="sr-only" accept=".wav,.flac,.aiff,.aif,.vdawtap" multiple>
+            <button type="button" class="action-btn action-secondary studio-fallback-btn" id="studioStemsClearBtn" data-i18n="studioStemsClearBtn" hidden>
+              Clear stems / witness
+            </button>
+          </div>
         </div>
+      </details>
+
+      <div class="studio-preflight-box" id="studioPreflightBox" hidden aria-live="polite">
+        <p class="studio-preflight-msg" id="studioPreflightMsg">—</p>
+        <details class="raw-proof-details">
+          <summary data-i18n="studioPreflightEyebrow">Project scan details</summary>
+          <div class="expert-details-body">
+            <div class="metrics-grid" id="studioPreflightGrid"></div>
+            <div class="track-advice-wrap" id="studioTrackAdviceWrap" hidden>
+              <span class="track-advice-title" id="studioTrackAdviceTitle">Track details</span>
+              <div class="track-advice-list" id="studioTrackAdviceList"></div>
+              <ol class="track-steps-list" id="studioStepsList"></ol>
+            </div>
+          </div>
+        </details>
       </div>
 
       <div class="actions-dock">
         <button type="button" class="action-btn action-primary" id="runStudioAuditBtn" data-i18n="runStudioAuditBtn">
-          Analyser mon morceau (100 % hors ligne)
+          Analyze my track (100% offline)
         </button>
         <button type="button" class="action-btn action-secondary" id="downloadDigestBtn" data-i18n="downloadDigestBtn" disabled>
-          Télécharger ma preuve (.json)
+          Download proof file (.json)
         </button>
+      </div>
+
+      <div class="demo-kit-inline">
+        <a
+          class="text-link-btn"
+          id="downloadDemoKitBtn"
+          href="./data/veridaw_demo_sandbox_kit.zip"
+          download="VeriDAW_Demo_Sandbox_Kit.zip"
+          data-i18n="downloadDemoKitBtn"
+        >
+          Try on demo track (6.6 MB)
+        </a>
       </div>
 
       <div class="progress-panel" id="studioProgressWrap" hidden>
         <div class="progress-meta">
-          <span id="studioProgressLabel" data-i18n="progressIdle">Prêt</span>
+          <span id="studioProgressLabel" data-i18n="progressIdle">Ready</span>
           <span id="studioProgressPercent">0 %</span>
         </div>
         <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="studioProgressTrack">
@@ -303,206 +239,175 @@
       <div class="studio-result-box" id="studioResultBox" hidden aria-live="polite">
         <div class="result-header">
           <div>
-            <span class="eyebrow" data-i18n="studioResultEyebrow">PREUVE D'ANALYSE PRÊTE</span>
             <h3 id="studioResultHeadline">—</h3>
           </div>
-          <span class="status-badge" id="studioStatusBadge" data-tone="valid">PRÊT</span>
+          <span class="status-badge" id="studioStatusBadge" data-tone="valid">READY</span>
         </div>
-        <div class="metrics-grid" id="studioMetricsGrid"></div>
+        <div class="metrics-grid metrics-grid-calm" id="studioMetricsGrid"></div>
+        <div class="beta-submit-inline">
+          <a class="action-btn action-primary beta-mail-link" href="mailto:certify@veridaw.org?subject=VeriDAW%20Certification%20Request" data-i18n="betaSubmitBtn">
+            Send proof file to certify@veridaw.org
+          </a>
+        </div>
         <details class="raw-proof-details">
-          <summary data-i18n="rawProofSummary">Détails techniques et preuve cryptographique (Experts)</summary>
-          <pre class="raw-json" id="studioRawDigestJson"></pre>
+          <summary data-i18n="rawProofSummary">Technical details &amp; verification proof (Experts)</summary>
+          <div class="expert-details-body">
+            <div class="metrics-grid" id="studioExpertMetricsGrid"></div>
+            <pre class="raw-json" id="studioRawDigestJson"></pre>
+          </div>
         </details>
       </div>
-
-      <details class="requirements-details" id="requirementsDetails">
-        <summary data-i18n="reqSummary">Matériel, logiciels requis &amp; temps de calcul estimés</summary>
-        <div class="expert-details-body">
-          <div class="req-grid">
-            <article class="req-card">
-              <h3 data-i18n="reqSoftwareTitle">Logiciels minimum requis</h3>
-              <ul class="security-list">
-                <li data-i18n="reqSoftware1">Ableton Live 10, 11 ou 12 (Windows ou macOS) avec dossier projet complet (.als, Backup/, Samples/).</li>
-                <li data-i18n="reqSoftware2">Export audio Master sans perte (.wav, .flac ou .aiff, recommandé 44,1 ou 48 kHz).</li>
-                <li data-i18n="reqSoftware3">Navigateur 64 bits récent (Chrome, Edge, Brave &ge; 100, Firefox &ge; 105, Safari &ge; 16.4) ou veridaw-cli 64 bits pour les projets &gt; 800 Mo ou &gt; 256 sauvegardes.</li>
-              </ul>
-            </article>
-            <article class="req-card">
-              <h3 data-i18n="reqHardwareTitle">Matériel minimum &amp; recommandé</h3>
-              <ul class="security-list">
-                <li data-i18n="reqHardware1">Vérifier un morceau / certificat seul : tout appareil avec 4 Go de RAM (&lt; 1 à 3 s).</li>
-                <li data-i18n="reqHardware2">Studio Navigateur (WebAssembly) : min. 8 Go RAM / CPU 4 cœurs jusqu'à ~500 Mo ; recommandé 16 Go RAM jusqu'à ~800 Mo (~12–15 pistes gelées).</li>
-                <li data-i18n="reqHardware3">Gros projets (&gt; 800 Mo, 20–100+ pistes ou 96 kHz) : veridaw-cli natif 64 bits recommandé avec 16 à 32 Go de RAM (le WebAssembly navigateur étant limité par l'adressage 32 bits).</li>
-              </ul>
-            </article>
-          </div>
-
-          <div class="req-table-wrap">
-            <p class="req-table-caption" data-i18n="reqTableTitle">Ordres de grandeur du temps de calcul (mesures de référence Ryzen 9 / 32 Go et extrapolations matérielles)</p>
-            <table class="req-table">
-              <thead>
-                <tr>
-                  <th data-i18n="reqColHw">Configuration</th>
-                  <th data-i18n="reqColLight">Projet léger (&lt; 250 Mo · 4 pistes · 3 min)</th>
-                  <th data-i18n="reqColMed">Projet studio (~600 Mo · 12 pistes · 4 min)</th>
-                  <th data-i18n="reqColHeavy">Gros projet (&gt; 1 Go · 24+ pistes · 4 min)</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td data-i18n="reqRowLow">Portable 4 cœurs / 8 Go RAM</td>
-                  <td data-i18n="reqCellLowLight">~40–75 s (Web) · ~20–35 s (CLI)</td>
-                  <td data-i18n="reqCellLowMed">CLI recommandé (~2–3 min)</td>
-                  <td data-i18n="reqCellLowHeavy">CLI 64 bits + 16 Go RAM requis</td>
-                </tr>
-                <tr>
-                  <td data-i18n="reqRowMid">Studio Standard (M1–M3 / i7 / R7 · 16 Go)</td>
-                  <td data-i18n="reqCellMidLight">~20–35 s (Web) · ~10–15 s (CLI)</td>
-                  <td data-i18n="reqCellMidMed">~65–95 s (Web) · ~30–45 s (CLI)</td>
-                  <td data-i18n="reqCellMidHeavy">CLI 64 bits (~65–110 s · ~3,7 Go RAM)</td>
-                </tr>
-                <tr>
-                  <td data-i18n="reqRowPro">Station Pro (M3 Max / Ryzen 9 · 32 Go+)</td>
-                  <td data-i18n="reqCellProLight">~19,7 s mesuré (Web) · ~8,6 s mesuré (CLI)</td>
-                  <td data-i18n="reqCellProMed">~55–75 s (Web) · ~29,8 s mesuré (CLI)</td>
-                  <td data-i18n="reqCellProHeavy">CLI 64 bits (~60,1 s mesuré · ~3,7 Go RAM)</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="req-grid">
-            <article class="req-card">
-              <h3 data-i18n="reqReproTitle">Reproductibilité scientifique garantie</h3>
-              <p class="req-note" data-i18n="reqReproBody">Relancer l'analyse plusieurs fois sur le même projet et le même export audio produit toujours exactement la même empreinte scientifique et le même verdict, quel que soit l'instant ou l'ordinateur (mode Navigateur ou CLI).</p>
-            </article>
-            <article class="req-card">
-              <h3 data-i18n="reqScoreTitle">Sens des paliers OR / ARGENT / BRONZE</h3>
-              <p class="req-note" data-i18n="reqScoreBody">Les paliers et l'indice /100 mesurent la solidité de la preuve technique (jamais une note artistique). Un master compressé et limité professionnellement s'écarte naturellement du mix brut : un projet authentique obtient typiquement OR entre 80 et 95/100.</p>
-            </article>
-          </div>
-        </div>
-      </details>
-
-      <div class="beta-submit-card">
-        <div class="beta-submit-copy">
-          <strong data-i18n="betaSubmitTitle">Recevoir votre certificat officiel (Bêta Gratuite)</strong>
-          <p data-i18n="betaSubmitBody">
-            Aucun fichier audio n'est envoyé : une fois le petit fichier veridaw_forensic_digest.json (~12 Ko) téléchargé, joignez-le simplement à un e-mail vers certify@veridaw.org pour recevoir votre certificat signé et votre lien vérifiable.
-          </p>
-        </div>
-        <a class="action-btn action-secondary beta-mail-link" href="mailto:certify@veridaw.org?subject=VeriDAW%20Certification%20Request" data-i18n="betaSubmitBtn">
-          Envoyer ma preuve à certify@veridaw.org
-        </a>
-      </div>
     </section>
 
-    <section class="surface-card showcase-spotlight" id="showcaseSpotlight" aria-labelledby="showcaseSpotTitle">
+    <section class="surface-card showcase-spotlight showcase-spotlight-calm" id="showcaseSpotlight" aria-labelledby="showcaseSpotTitle">
       <div class="showcase-spot-copy">
-        <span class="eyebrow eyebrow-gold" data-i18n="showcaseSpotEyebrow">GALERIE OFFICIELLE · VERIDAW.COM</span>
-        <h2 id="showcaseSpotTitle" data-i18n="showcaseSpotTitle">Découvrez les œuvres 100 % humaines certifiées sur VeriDAW Showcase</h2>
+        <span class="eyebrow eyebrow-gold" data-i18n="showcaseSpotEyebrow">VERIDAW.COM</span>
+        <h2 id="showcaseSpotTitle" data-i18n="showcaseSpotTitle">Explore 100% human-made certified releases</h2>
         <p class="hero-lead" data-i18n="showcaseSpotBody">
-          Vitrine éditoriale indépendante dédiée aux musiciens certifiés : 0 % royalties prélevées, 100 % des droits conservés par l'artiste, et vérification instantanée de chaque certificat ici même en un clic.
+          Independent editorial gallery dedicated to certified musicians: 0% royalties taken, 100% artist ownership.
         </p>
-        <div class="showcase-pills">
-          <span class="showcase-pill" data-i18n="showcaseSpotPill1">0 % Royalties</span>
-          <span class="showcase-pill" data-i18n="showcaseSpotPill2">Paliers OR · ARGENT · BRONZE</span>
-          <span class="showcase-pill" data-i18n="showcaseSpotPill3">Preuve Vérifiable #v1=</span>
-        </div>
       </div>
-      <div class="showcase-spot-card">
-        <div class="showcase-seal-row">
-          <img src="./assets/veridaw-logo-mark.svg" alt="" width="34" height="34" aria-hidden="true">
-          <div class="showcase-seal-meta">
-            <strong>VERIDAW SHOWCASE</strong>
-            <span data-i18n="showcaseSpotCardTag">Certificats Ed25519 + SLH-DSA</span>
-          </div>
-          <span class="tier-medal tier-gold">GOLD</span>
-        </div>
+      <div class="showcase-spot-actions">
         <a class="action-btn action-gold showcase-cta" id="showcaseSpotlightBtn" href="https://veridaw.com" target="_blank" rel="noopener noreferrer" data-i18n="showcaseSpotBtn">
-          Explorer les œuvres certifiées (veridaw.com) →
+          Explore releases (veridaw.com) →
         </a>
       </div>
     </section>
 
-    <section class="surface-card security-card" aria-labelledby="securityTitle">
-      <div class="security-head">
-        <span class="eyebrow" data-i18n="securityEyebrow">SIMPLE POUR LES ARTISTES · FIABLE POUR LES EXPERTS</span>
-        <h2 id="securityTitle" data-i18n="securityTitle">Pourquoi faire confiance à VeriDAW ?</h2>
-      </div>
-
-      <article class="security-subcard">
-        <h3 data-i18n="secPublicTitle">En clair — Pour les musiciens et le public</h3>
-        <ul class="security-list">
-          <li data-i18n="secPublic1">Pas un simple badge sur un MP3 : VeriDAW vérifie localement l'historique réel du projet Ableton Live (sauvegardes automatiques, composition MIDI, stems exportés ou témoin VeriDAW Tap et concordance avec le master audio).</li>
-          <li data-i18n="secPublic2">Zéro secret exposé : aucune musique ni donnée de session ne sort de votre ordinateur, et la signature de l'autorité reste isolée hors ligne.</li>
-          <li data-i18n="secPublic3">Protégé sur le long terme : les certificats adoptent les signatures résistantes au quantique recommandées par l'ANSSI et le NIST.</li>
-        </ul>
-      </article>
-
-      <details class="expert-details">
-        <summary data-i18n="secExpertSummary">Architecture technique &amp; sécurité post-quantique (Experts / Auditeurs)</summary>
-        <div class="expert-details-body">
-          <ul class="security-list">
-            <li data-i18n="secExpert1">Empreintes BLAKE3 256 bits (128 bits de sécurité post-quantique face à Grover) sur PCM canonique, arbre .als et condensat.</li>
-            <li data-i18n="secExpert2">Hybridation Ed25519 + SLH-DSA-SHA2-128s (NIST FIPS 205) : signature sans état 100 % basée sur le hachage, rétroactivement applicable aux certificats v1.</li>
-            <li data-i18n="secExpert3">Autorité signataire air-gapped + client WebAssembly #![forbid(unsafe_code)] à zéro dépendance réseau et zéro cookie.</li>
-          </ul>
-          <section class="pillars-grid" aria-label="Architecture & Guarantees">
-            <article class="surface-card pillar-card">
-              <h3 data-i18n="pillar1Title">Strate A — Code Ouvert GNU AGPLv3</h3>
-              <p data-i18n="pillar1Body">
-                Parseurs Ableton Live, extracteur DSP pure-Rust et ce vérificateur WebAssembly sont auditables publiquement sous licence GNU AGPL-3.0-only (Art. 7), compilés sans aucune dépendance réseau.
-              </p>
-            </article>
-            <article class="surface-card pillar-card">
-              <h3 data-i18n="pillar2Title">Strate B — Registre Salé Protégé</h3>
-              <p data-i18n="pillar2Body">
-                Les empreintes de greffons (BLAKE3 salé 32 octets) et l'index de révocation sont protégés par les articles L112-3 et L341-1 du CPI, sans nom commercial ni UID en clair.
-              </p>
-            </article>
-            <article class="surface-card pillar-card">
-              <h3 data-i18n="pillar3Title">Zéro Serveur · Zéro Cookie</h3>
-              <p data-i18n="pillar3Body">
-                Portail statique sans base utilisateurs, sans traceur et sans stockage persistant. Le sélecteur FR/EN utilise exclusivement la mémoire locale et le fragment #fr / #en.
-              </p>
-            </article>
-          </section>
+    <details class="surface-card expert-drawer" id="howItWorksDrawer">
+      <summary data-i18n="howItWorksSummary">How it works, tiers, system requirements &amp; technical proof (GitHub)</summary>
+      <div class="expert-details-body expert-drawer-stack">
+        <div class="steps-strip">
+          <div class="step-pill">
+            <strong data-i18n="step1Title">1. Zero Internet uploads</strong>
+            <span data-i18n="step1Body">Your music stays on your PC or Mac, even in Airplane Mode.</span>
+          </div>
+          <div class="step-pill">
+            <strong data-i18n="step2Title">2. Ableton Live stays untouched</strong>
+            <span data-i18n="step2Body">Read-only file inspection: your open session is never modified or closed.</span>
+          </div>
+          <div class="step-pill">
+            <strong data-i18n="step3Title">3. GOLD, SILVER or BRONZE certificate</strong>
+            <span data-i18n="step3Body">A lifetime shareable proof link protected against future quantum threats.</span>
+          </div>
         </div>
-      </details>
-    </section>
 
-    <footer class="site-footer surface-card">
+        <div class="tier-medals" aria-label="Certification tiers">
+          <span class="tier-medal tier-gold" data-i18n="tierGoldBadge">GOLD 80–100</span>
+          <span class="tier-medal tier-silver" data-i18n="tierSilverBadge">SILVER 65–79</span>
+          <span class="tier-medal tier-bronze" data-i18n="tierBronzeBadge">BRONZE 50–64</span>
+          <span class="craft-pill craft-pill-pure" data-i18n="craftScalePure">Pure Human (GOLD)</span>
+          <span class="craft-pill craft-pill-tech" data-i18n="craftScaleTech">Tech/Mix Assist (GOLD)</span>
+          <span class="craft-pill craft-pill-co" data-i18n="craftScaleCo">Co-Composition (Cap SILVER)</span>
+          <span class="craft-pill craft-pill-veto" data-i18n="craftScaleVeto">Autonomous AI (VETO)</span>
+        </div>
+
+        <div class="req-grid">
+          <article class="req-card">
+            <h3 data-i18n="reqSoftwareTitle">Minimum Software</h3>
+            <ul class="security-list">
+              <li data-i18n="reqSoftware1">Ableton Live 10, 11, or 12 (Windows or macOS) with complete project folder (.als, Backup/, Samples/).</li>
+              <li data-i18n="reqSoftware2">Lossless Master audio export (.wav, .flac, or .aiff).</li>
+              <li data-i18n="reqSoftware3">Modern 64-bit browser or native 64-bit veridaw-cli for heavy projects (&gt; 800 MB or &gt; 256 backups).</li>
+            </ul>
+          </article>
+          <article class="req-card">
+            <h3 data-i18n="reqHardwareTitle">Minimum &amp; Recommended Hardware</h3>
+            <ul class="security-list">
+              <li data-i18n="reqHardware1">Track/certificate verification only: 4 GB RAM (&lt; 1–3 s).</li>
+              <li data-i18n="reqHardware2">Browser Studio: 8 GB RAM minimum (~500 MB project); 16 GB RAM recommended (~800 MB).</li>
+              <li data-i18n="reqHardware3">Heavy projects (&gt; 800 MB, 24+ tracks, 96 kHz): native 64-bit veridaw-cli recommended.</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="req-table-wrap">
+          <table class="req-table">
+            <thead>
+              <tr>
+                <th data-i18n="reqColHw">Hardware Profile</th>
+                <th data-i18n="reqColLight">Light (&lt; 250 MB)</th>
+                <th data-i18n="reqColMed">Studio (~600 MB)</th>
+                <th data-i18n="reqColHeavy">Heavy (&gt; 1 GB)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-i18n="reqRowLow">Laptop 4-core / 8 GB</td>
+                <td data-i18n="reqCellLowLight">~40–75 s (Web) · ~20–35 s (CLI)</td>
+                <td data-i18n="reqCellLowMed">CLI recommended</td>
+                <td data-i18n="reqCellLowHeavy">64-bit CLI + 16 GB RAM</td>
+              </tr>
+              <tr>
+                <td data-i18n="reqRowMid">Standard Studio (16 GB)</td>
+                <td data-i18n="reqCellMidLight">~20–35 s (Web) · ~10–15 s (CLI)</td>
+                <td data-i18n="reqCellMidMed">~65–95 s (Web) · ~30–45 s (CLI)</td>
+                <td data-i18n="reqCellMidHeavy">64-bit CLI (~65–110 s)</td>
+              </tr>
+              <tr>
+                <td data-i18n="reqRowPro">Pro Workstation (32 GB+)</td>
+                <td data-i18n="reqCellProLight">~19.7 s (Web) · ~8.6 s (CLI)</td>
+                <td data-i18n="reqCellProMed">~55–75 s (Web) · ~29.8 s (CLI)</td>
+                <td data-i18n="reqCellProHeavy">64-bit CLI (~60.1 s)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <section class="pillars-grid" aria-label="Architecture">
+          <article class="surface-card pillar-card">
+            <h3 data-i18n="pillar1Title">Stratum A — Open Source GNU AGPLv3</h3>
+            <p data-i18n="pillar1Body">Pure-Rust parsers, DSP extractor, and WebAssembly verifier publicly auditable on GitHub.</p>
+          </article>
+          <article class="surface-card pillar-card">
+            <h3 data-i18n="pillar2Title">Stratum B — Protected Salted Registry</h3>
+            <p data-i18n="pillar2Body">Salted BLAKE3 fingerprints and signed revocation index storing zero plaintext plugin names.</p>
+          </article>
+          <article class="surface-card pillar-card">
+            <h3 data-i18n="pillar3Title">Zero Server · Zero Cookies</h3>
+            <p data-i18n="pillar3Body">Static client portal with zero analytics, zero accounts, and zero browser storage.</p>
+          </article>
+        </section>
+
+        <div class="expert-drawer-actions">
+          <button type="button" class="action-btn action-secondary" id="verifyPortalBtn" data-i18n="verifyPortalBtn">
+            Verify Portal Authenticity
+          </button>
+          <a class="action-btn action-secondary" href="https://github.com/veridaw/veridaw-public" target="_blank" rel="noopener noreferrer">
+            GitHub (GNU AGPL-3.0-only) ↗
+          </a>
+          <a class="action-btn action-secondary" href="https://github.com/veridaw/veridaw-public/blob/main/THREAT_MODEL.md" target="_blank" rel="noopener noreferrer" data-i18n="threatModelLink">
+            Threat Model &amp; Guarantees ↗
+          </a>
+        </div>
+      </div>
+    </details>
+
+    <footer class="site-footer">
       <div class="footer-col footer-col-brand">
         <div class="footer-brand-lockup">
-          <img src="./assets/veridaw-logo-wordmark.svg" alt="VeriDAW" width="154" height="34">
+          <img src="./assets/veridaw-logo-wordmark.svg" alt="VeriDAW" width="132" height="28">
         </div>
-        <span class="footer-domain">https://veridaw.org</span>
         <p class="footer-meta" data-i18n="footerColBrandMeta">
-          Code ouvert GNU AGPLv3 · Zéro serveur · Zéro cookie
+          GNU AGPL-3.0-only · Zero Server · Zero Cookies
         </p>
       </div>
 
       <div class="footer-col">
-        <h3 class="footer-heading" data-i18n="footerColResources">Ressources &amp; Kit Marque</h3>
         <ul class="footer-links">
-          <li><a href="./assets/veridaw-logo-wordmark.svg" download="veridaw-logo-wordmark.svg" data-i18n="logoKitLink">Logo vectoriel (SVG)</a></li>
-          <li><a href="./assets/veridaw-brand-kit.zip?v=20261209g" download="VeriDAW_Brand_Kit_All_Platforms.zip" data-i18n="brandKitZipLink">Kit Logo Toutes Plateformes (.zip)</a></li>
-          <li><a href="./data/authority_public_key.json" data-i18n="pubKeyLink">Clés Publiques (Ed25519 + SLH-DSA)</a></li>
-          <li><a href="./data/DATABASE_LICENSE.txt" data-i18n="dbLicenseLink">Licence Base de Données</a></li>
-          <li><a href="https://github.com/veridaw/veridaw-public" target="_blank" rel="noopener noreferrer">GitHub (GNU AGPLv3) ↗</a></li>
-          <li><a href="https://doi.org/10.5281/zenodo.25152156" target="_blank" rel="noopener noreferrer">CERN Zenodo (DOI 10.5281/zenodo.25152156) ↗</a></li>
-          <li><a href="https://archive.softwareheritage.org/swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85" target="_blank" rel="noopener noreferrer">Software Heritage (SWHID) ↗</a></li>
+          <li><a href="https://github.com/veridaw/veridaw-public" target="_blank" rel="noopener noreferrer">GitHub ↗</a></li>
+          <li><a href="https://github.com/veridaw/veridaw-public/blob/main/THREAT_MODEL.md" target="_blank" rel="noopener noreferrer" data-i18n="threatModelLink">Threat Model ↗</a></li>
+          <li><a href="./data/authority_public_key.json" data-i18n="pubKeyLink">Public Keys</a></li>
+          <li><a href="./data/DATABASE_LICENSE.txt" data-i18n="dbLicenseLink">Database License</a></li>
         </ul>
       </div>
 
       <div class="footer-col">
-        <h3 class="footer-heading" data-i18n="footerColEcosystem">Écosystème &amp; Contact</h3>
         <ul class="footer-links">
-          <li><a class="footer-showcase-link" id="showcaseLink" href="https://veridaw.com" target="_blank" rel="noopener noreferrer" data-i18n="showcaseLink">VeriDAW Showcase (veridaw.com) · Œuvres certifiées ↗</a></li>
-          <li><a href="mailto:certify@veridaw.org">certify@veridaw.org</a></li>
+          <li><a class="footer-showcase-link" id="showcaseLink" href="https://veridaw.com" target="_blank" rel="noopener noreferrer" data-i18n="showcaseLink">veridaw.com Showcase ↗</a></li>
+          <li><a href="https://doi.org/10.5281/zenodo.25152156" target="_blank" rel="noopener noreferrer">Zenodo DOI ↗</a></li>
+          <li><a href="https://archive.softwareheritage.org/swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85" target="_blank" rel="noopener noreferrer">Software Heritage ↗</a></li>
           <li><a href="mailto:contact@veridaw.org">contact@veridaw.org</a></li>
-          <li><a href="mailto:security@veridaw.org">security@veridaw.org</a></li>
         </ul>
       </div>
     </footer>

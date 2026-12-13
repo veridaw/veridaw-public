@@ -78,6 +78,9 @@ pub struct CertificatePayload {
     /// Optional 4-tier craft & assistance designation (`None` in legacy v1 certificates).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub craft_designation: Option<CraftDesignation>,
+    /// Optional post-quantum key identifier bound inside the signed payload to prevent SLH-DSA downgrade.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_authority_key_id: Option<String>,
 }
 
 impl CertificatePayload {
@@ -151,6 +154,9 @@ pub struct StaticRevocationIndexPayload {
     pub authority_key_id: String,
     /// Map keyed by canonical `pcm_audio_blake3` for `O(log n)` lookup invariant across lossless transcodes.
     pub entries_by_pcm_blake3: BTreeMap<Blake3Hex, RevocationIndexEntry>,
+    /// Optional post-quantum key identifier bound inside the signed payload to prevent SLH-DSA downgrade.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_authority_key_id: Option<String>,
 }
 
 impl StaticRevocationIndexPayload {

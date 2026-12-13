@@ -40,6 +40,9 @@ pub struct PluginsRegistryPayload {
     pub authority_key_id: String,
     /// Entries sorted ascending by `salted_uid_blake3` for deterministic serialization & binary search.
     pub entries: Vec<SaltedRegistryEntry>,
+    /// Optional post-quantum key identifier bound inside the signed payload to prevent SLH-DSA downgrade.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_authority_key_id: Option<String>,
 }
 
 impl PluginsRegistryPayload {

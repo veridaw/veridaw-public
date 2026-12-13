@@ -29,9 +29,10 @@ use forensic_types::{
     Ed25519SignatureHex, FORENSIC_SCHEMA_VERSION, ForensicDigest, HostDawKind,
     LongSampleSpectralEntry, MasterTapWitness, PQ_ALGORITHM_SLH_DSA_SHA2_128S,
     PQ_CTX_CERTIFICATE_V1, PQ_CTX_REGISTRY_V1, PQ_CTX_REVOCATION_INDEX_V1, PcmFormatSummary,
-    PluginClass, PluginClassificationSummary, SampleCategory, Sha256Hex, SignedCertificateRecord,
-    SignedPluginsRegistry, SlhDsaPublicKeyHex, SlhDsaSignatureHex, StaticRevocationIndex,
-    StemSplitForensics, StructuralIndicators, TrackKind, compute_salted_plugin_hash,
+    PluginClass, PluginClassificationSummary, RevocationIndexEntry, SampleCategory, Sha256Hex,
+    SignedCertificateRecord, SignedPluginsRegistry, SlhDsaPublicKeyHex, SlhDsaSignatureHex,
+    StaticRevocationIndex, StemSplitForensics, StructuralIndicators, TrackKind,
+    compute_salted_plugin_hash,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -121,6 +122,7 @@ struct AudioVerificationReport {
     pcm_format: Option<PcmFormatSummary>,
     has_c2pa_manifest: bool,
     has_veridaw_assertion: bool,
+    c2pa_envelope_valid: Option<bool>,
     preexisting_c2pa_generative: bool,
     certificate: Option<SignedCertificateRecord>,
     effective_status: Option<CertificateStatus>,
@@ -277,10 +279,26 @@ fn verify_optional_pq_fields(
     pq_algorithm: Option<&str>,
     pq_public_key: Option<&SlhDsaPublicKeyHex>,
     pq_signature: Option<&SlhDsaSignatureHex>,
+    required_pq_key_id: Option<&str>,
+    require_pinned_pq: bool,
     expected_ed25519_pk: &Ed25519PublicKeyHex,
     message: &[u8],
     context: &[u8],
 ) -> Result<bool, String> {
+    if let Some(req_id) = required_pq_key_id {
+        if req_id.trim().is_empty() {
+            return Err("payload commits to an empty pq_authority_key_id".to_owned());
+        }
+        if !has_complete {
+            return Err("post-quantum downgrade detected: payload commits to pq_authority_key_id but SLH-DSA signature is missing".to_owned());
+        }
+    }
+    if require_pinned_pq
+        && expected_ed25519_pk.as_str() == PINNED_AUTHORITY_PUBLIC_KEY_HEX
+        && !has_complete
+    {
+        return Err("post-quantum downgrade detected: pinned production Strate B artifact requires SLH-DSA-SHA2-128s signature".to_owned());
+    }
     if !has_any {
         return Ok(false);
     }
@@ -313,6 +331,12 @@ fn verify_optional_pq_fields(
     Ok(true)
 }
 
+fn index_entry_matches_cert(entry: &RevocationIndexEntry, cert: &SignedCertificateRecord) -> bool {
+    entry.certificate_id == cert.payload.certificate_id
+        && entry.tier == cert.payload.tier
+        && entry.score_total == cert.payload.score_total
+}
+
 fn parse_and_verify_index(
     index_json: &str,
     expected_pk: &Ed25519PublicKeyHex,
@@ -335,6 +359,8 @@ fn parse_and_verify_index(
         index.pq_algorithm.as_deref(),
         index.pq_authority_public_key.as_ref(),
         index.pq_signature.as_ref(),
+        index.payload.pq_authority_key_id.as_deref(),
+        true,
         expected_pk,
         &msg,
         PQ_CTX_REVOCATION_INDEX_V1,
@@ -369,6 +395,8 @@ fn parse_and_verify_registry(
         registry.pq_algorithm.as_deref(),
         registry.pq_authority_public_key.as_ref(),
         registry.pq_signature.as_ref(),
+        registry.payload.pq_authority_key_id.as_deref(),
+        true,
         expected_pk,
         &msg,
         PQ_CTX_REGISTRY_V1,
@@ -390,13 +418,33 @@ fn resolve_audio_c2pa_mime(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+fn evaluate_c2pa_envelope_integrity(reader: &Reader) -> bool {
+    let has_crypto_failure = reader.validation_status().is_some_and(|statuses| {
+        statuses.iter().any(|st| {
+            !st.passed()
+                && (st.code().contains("mismatch")
+                    || st.code().contains("corrupt")
+                    || st.code().contains("tamper")
+                    || st.code().contains("claimSignature.invalid")
+                    || st.code().contains("jumbf"))
+        })
+    });
+    if matches!(reader.validation_state(), c2pa::ValidationState::Invalid) {
+        reader
+            .validation_status()
+            .is_some_and(|statuses| !statuses.is_empty() && !has_crypto_failure)
+    } else {
+        !has_crypto_failure
+    }
+}
+
 fn extract_veridaw_assertion_if_present(
     audio_bytes: &[u8],
     live_pcm_hex: &str,
     expected_pk: &Ed25519PublicKeyHex,
-) -> Result<(bool, Option<SignedCertificateRecord>), String> {
+) -> Result<(bool, Option<bool>, Option<SignedCertificateRecord>), String> {
     let Some(mime) = resolve_audio_c2pa_mime(audio_bytes) else {
-        return Ok((false, None));
+        return Ok((false, None, None));
     };
 
     let reader = match Reader::default().with_stream(mime, Cursor::new(audio_bytes)) {
@@ -404,18 +452,19 @@ fn extract_veridaw_assertion_if_present(
         Err(
             C2paError::JumbfNotFound | C2paError::ProvenanceMissing | C2paError::UnsupportedType,
         ) => {
-            return Ok((false, None));
+            return Ok((false, None, None));
         }
         Err(err) => return Err(format!("C2PA stream validation error: {err}")),
     };
+    let envelope_valid = evaluate_c2pa_envelope_integrity(&reader);
 
     let Some(manifest) = reader.active_manifest() else {
-        return Ok((true, None));
+        return Ok((true, Some(envelope_valid), None));
     };
 
     let Ok(assertion) = manifest.find_assertion::<VeridawC2paAssertion>(C2PA_AUDIT_ASSERTION_LABEL)
     else {
-        return Ok((true, None));
+        return Ok((true, Some(envelope_valid), None));
     };
 
     if assertion.assertion_label != C2PA_AUDIT_ASSERTION_LABEL {
@@ -439,6 +488,8 @@ fn extract_veridaw_assertion_if_present(
         assertion.certificate.pq_algorithm.as_deref(),
         assertion.certificate.pq_authority_public_key.as_ref(),
         assertion.certificate.pq_signature.as_ref(),
+        assertion.certificate.payload.pq_authority_key_id.as_deref(),
+        false,
         expected_pk,
         &cert_msg,
         PQ_CTX_CERTIFICATE_V1,
@@ -451,7 +502,7 @@ fn extract_veridaw_assertion_if_present(
         ));
     }
 
-    Ok((true, Some(assertion.certificate)))
+    Ok((true, Some(envelope_valid), Some(assertion.certificate)))
 }
 
 /// Returns compile-time metadata and the pinned `VeriDAW` authority `Ed25519` public key.
@@ -570,18 +621,25 @@ pub fn verify_certificate_json(
             &msg,
             &cert.ed25519_signature,
         )?;
-        let cert_pq_verified = verify_optional_pq_fields(
-            cert.has_any_pq_field(),
-            cert.has_complete_pq_signature(),
-            cert.pq_algorithm.as_deref(),
-            cert.pq_authority_public_key.as_ref(),
-            cert.pq_signature.as_ref(),
-            &expected_pk,
-            &msg,
-            PQ_CTX_CERTIFICATE_V1,
-        )?;
+        let cert_pq_verified = if cert.has_any_pq_field() {
+            verify_optional_pq_fields(
+                cert.has_any_pq_field(),
+                cert.has_complete_pq_signature(),
+                cert.pq_algorithm.as_deref(),
+                cert.pq_authority_public_key.as_ref(),
+                cert.pq_signature.as_ref(),
+                cert.payload.pq_authority_key_id.as_deref(),
+                false,
+                &expected_pk,
+                &msg,
+                PQ_CTX_CERTIFICATE_V1,
+            )?
+        } else {
+            false
+        };
         let mut pq_algorithm = cert.pq_algorithm.clone();
         let mut pq_verified = cert_pq_verified;
+        let mut attested_by_pq_index = false;
 
         let mut effective_status = cert.payload.status;
         let mut revocation_index_sequence = None;
@@ -594,10 +652,6 @@ pub fn verify_certificate_json(
         {
             let index = parse_and_verify_index(raw_idx, &expected_pk)?;
             revocation_index_sequence = Some(index.payload.index_sequence);
-            if index.has_complete_pq_signature() && !pq_verified {
-                pq_verified = true;
-                pq_algorithm.clone_from(&index.pq_algorithm);
-            }
             if let Some(entry) = index
                 .payload
                 .entries_by_pcm_blake3
@@ -605,7 +659,20 @@ pub fn verify_certificate_json(
             {
                 effective_status = entry.status;
                 status_reason_code = Some(entry.status_reason_code.clone());
+                if index.has_complete_pq_signature() && index_entry_matches_cert(entry, &cert) {
+                    attested_by_pq_index = true;
+                    if !pq_verified {
+                        pq_verified = true;
+                        pq_algorithm.clone_from(&index.pq_algorithm);
+                    }
+                }
             }
+        }
+        if cert.payload.pq_authority_key_id.is_some()
+            && !cert_pq_verified
+            && !attested_by_pq_index
+        {
+            return Err("post-quantum downgrade detected: certificate commits to pq_authority_key_id and is not attested by a matching entry in a PQ-signed status index".to_owned());
         }
 
         let pcm_hex = cert.payload.pcm_audio_blake3.as_str().to_owned();
@@ -658,7 +725,7 @@ pub fn verify_audio_bytes(
                 .map_err(|err| err.to_string())?;
         let pcm_hex = pcm_blake3.as_str().to_owned();
 
-        let (has_c2pa_manifest, embedded_cert) =
+        let (has_c2pa_manifest, c2pa_envelope_valid, embedded_cert) =
             extract_veridaw_assertion_if_present(audio_bytes, &pcm_hex, &expected_pk)?;
         let c2pa_probe = probe_c2pa_stream(audio_bytes, AudioContainerHint::Auto)
             .map_err(|err| err.to_string())?;
@@ -681,7 +748,10 @@ pub fn verify_audio_bytes(
             if let Some(entry) = index.payload.entries_by_pcm_blake3.get(&pcm_blake3) {
                 effective_status = Some(entry.status);
                 status_reason_code = Some(entry.status_reason_code.clone());
-                if index.has_complete_pq_signature() && !pq_verified {
+                let cert_matches = embedded_cert
+                    .as_ref()
+                    .is_none_or(|c| index_entry_matches_cert(entry, c));
+                if index.has_complete_pq_signature() && cert_matches && !pq_verified {
                     pq_verified = true;
                     pq_algorithm.clone_from(&index.pq_algorithm);
                 }
@@ -702,6 +772,7 @@ pub fn verify_audio_bytes(
             pcm_format: Some(pcm_format),
             has_c2pa_manifest: has_c2pa_manifest || c2pa_probe.has_c2pa_manifest,
             has_veridaw_assertion,
+            c2pa_envelope_valid,
             preexisting_c2pa_generative: c2pa_probe.generative_ai_detected,
             certificate: embedded_cert,
             effective_status,
@@ -722,6 +793,7 @@ pub fn verify_audio_bytes(
             pcm_format: None,
             has_c2pa_manifest: false,
             has_veridaw_assertion: false,
+            c2pa_envelope_valid: None,
             preexisting_c2pa_generative: false,
             certificate: None,
             effective_status: None,
@@ -759,17 +831,25 @@ pub fn verify_audio_against_certificate_json(
             &msg,
             &cert.ed25519_signature,
         )?;
-        let mut pq_verified = verify_optional_pq_fields(
-            cert.has_any_pq_field(),
-            cert.has_complete_pq_signature(),
-            cert.pq_algorithm.as_deref(),
-            cert.pq_authority_public_key.as_ref(),
-            cert.pq_signature.as_ref(),
-            &expected_pk,
-            &msg,
-            PQ_CTX_CERTIFICATE_V1,
-        )?;
+        let cert_pq_verified = if cert.has_any_pq_field() {
+            verify_optional_pq_fields(
+                cert.has_any_pq_field(),
+                cert.has_complete_pq_signature(),
+                cert.pq_algorithm.as_deref(),
+                cert.pq_authority_public_key.as_ref(),
+                cert.pq_signature.as_ref(),
+                cert.payload.pq_authority_key_id.as_deref(),
+                false,
+                &expected_pk,
+                &msg,
+                PQ_CTX_CERTIFICATE_V1,
+            )?
+        } else {
+            false
+        };
+        let mut pq_verified = cert_pq_verified;
         let mut pq_algorithm = cert.pq_algorithm.clone();
+        let mut attested_by_pq_index = false;
 
         let mut effective_status = cert.payload.status;
         let mut revocation_index_sequence = None;
@@ -781,10 +861,6 @@ pub fn verify_audio_against_certificate_json(
         {
             let index = parse_and_verify_index(raw_idx, &expected_pk)?;
             revocation_index_sequence = Some(index.payload.index_sequence);
-            if index.has_complete_pq_signature() && !pq_verified {
-                pq_verified = true;
-                pq_algorithm.clone_from(&index.pq_algorithm);
-            }
             if let Some(entry) = index
                 .payload
                 .entries_by_pcm_blake3
@@ -792,7 +868,20 @@ pub fn verify_audio_against_certificate_json(
             {
                 effective_status = entry.status;
                 status_reason_code = Some(entry.status_reason_code.clone());
+                if index.has_complete_pq_signature() && index_entry_matches_cert(entry, &cert) {
+                    attested_by_pq_index = true;
+                    if !pq_verified {
+                        pq_verified = true;
+                        pq_algorithm.clone_from(&index.pq_algorithm);
+                    }
+                }
             }
+        }
+        if cert.payload.pq_authority_key_id.is_some()
+            && !cert_pq_verified
+            && !attested_by_pq_index
+        {
+            return Err("post-quantum downgrade detected: certificate commits to pq_authority_key_id and is not attested by a matching entry in a PQ-signed status index".to_owned());
         }
 
         let decoded = decode_audio_bytes(audio_bytes, AudioContainerHint::Auto)
@@ -2462,6 +2551,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
             authority_key_id: "veridaw-wasm-test-key".to_owned(),
             perceptual_fingerprint: None,
             craft_designation: None,
+            pq_authority_key_id: None,
         };
         let sig = signing_key.sign(&cert_payload.signing_message_bytes().expect("cert msg"));
         let cert = SignedCertificateRecord {
@@ -2515,6 +2605,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
         .expect("parse");
         assert_eq!(ok_audio["ok"], Value::Bool(true));
         assert_eq!(ok_audio["has_veridaw_assertion"], Value::Bool(true));
+        assert_eq!(ok_audio["c2pa_envelope_valid"], Value::Bool(true));
         assert_eq!(ok_audio["effective_status"], Value::from("VALID"));
 
         let mut map = BTreeMap::new();
@@ -2538,6 +2629,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
             published_at_utc: 1_764_500_000,
             authority_key_id: cert.payload.authority_key_id.clone(),
             entries_by_pcm_blake3: map,
+            pq_authority_key_id: None,
         };
         let idx_sig = signing_key.sign(&idx_payload.signing_message_bytes().expect("idx msg"));
         let rev_idx_json = serde_json::to_string(&StaticRevocationIndex {
@@ -2646,6 +2738,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
             authority_key_id: "veridaw-wasm-fp-test".to_owned(),
             perceptual_fingerprint: Some(fp),
             craft_designation: None,
+            pq_authority_key_id: None,
         };
         let sig = signing_key.sign(&cert_payload.signing_message_bytes().expect("msg"));
         let cert_json = serde_json::to_string(&SignedCertificateRecord {
@@ -2994,6 +3087,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn wasm_hybrid_slh_dsa_verifies_and_rejects_tampered_or_partial() {
         use fips205::slh_dsa_sha2_128s::KG as SlhKg;
         use fips205::traits::{KeyGen as _, Signer as _};
@@ -3021,6 +3115,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
         let pk_seed = [0x33_u8; 16];
         let (pq_verifying_key, pq_signing_key) =
             SlhKg::keygen_from_seed(&sk_seed, &sk_prf, &pk_seed);
+        let pq_pk_hex = SlhDsaPublicKeyHex::from_bytes(pq_verifying_key.into_bytes());
 
         let signing_key = SigningKey::from_bytes(&[0x4A; 32]);
         let pk_hex = Ed25519PublicKeyHex::from_bytes(signing_key.verifying_key().to_bytes());
@@ -3043,6 +3138,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
             authority_key_id: "veridaw-wasm-pq-test".to_owned(),
             perceptual_fingerprint: None,
             craft_designation: Some(forensic_types::CraftDesignation::PureHumanCraft),
+            pq_authority_key_id: None,
         };
         let mut rng = TestDummyRng;
         let msg = cert_payload.signing_message_bytes().expect("msg");
@@ -3055,9 +3151,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
             authority_public_key: pk_hex.clone(),
             ed25519_signature: Ed25519SignatureHex::from_bytes(ed_sig.to_bytes()),
             pq_algorithm: Some(PQ_ALGORITHM_SLH_DSA_SHA2_128S.to_owned()),
-            pq_authority_public_key: Some(SlhDsaPublicKeyHex::from_bytes(
-                pq_verifying_key.into_bytes(),
-            )),
+            pq_authority_public_key: Some(pq_pk_hex.clone()),
             pq_signature: Some(SlhDsaSignatureHex::from_bytes(&pq_sig_raw)),
         };
 
@@ -3087,7 +3181,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
         .expect("parse");
         assert_eq!(bad_res["ok"], Value::Bool(false));
 
-        let mut partial_cert = cert;
+        let mut partial_cert = cert.clone();
         partial_cert.pq_signature = None;
         let partial_res: Value = serde_json::from_str(&verify_certificate_json(
             &serde_json::to_string(&partial_cert).expect("json"),
@@ -3096,6 +3190,112 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
         ))
         .expect("parse");
         assert_eq!(partial_res["ok"], Value::Bool(false));
+
+        // 1. Committed pq_authority_key_id prevents silent PQ downgrade when all pq_* fields stripped
+        let mut committed_payload = cert.payload.clone();
+        committed_payload.pq_authority_key_id = Some("veridaw-wasm-pq-id".to_owned());
+        let committed_msg = committed_payload.signing_message_bytes().expect("msg");
+        let committed_ed = signing_key.sign(&committed_msg);
+        let committed_pq = pq_signing_key
+            .try_sign_with_rng(&mut rng, &committed_msg, PQ_CTX_CERTIFICATE_V1, false)
+            .expect("slh");
+        let mut stripped_committed = SignedCertificateRecord {
+            payload: committed_payload,
+            authority_public_key: pk_hex.clone(),
+            ed25519_signature: Ed25519SignatureHex::from_bytes(committed_ed.to_bytes()),
+            pq_algorithm: None,
+            pq_authority_public_key: None,
+            pq_signature: None,
+        };
+        let downgrade_res: Value = serde_json::from_str(&verify_certificate_json(
+            &serde_json::to_string(&stripped_committed).expect("json"),
+            None,
+            Some(pk_hex.as_str().to_owned()),
+        ))
+        .expect("parse");
+        assert_eq!(downgrade_res["ok"], Value::Bool(false));
+
+        // Build a PQ-signed revocation index containing ONLY committed_payload (NOT `cert`)
+        let mut entries = BTreeMap::new();
+        entries.insert(
+            stripped_committed.payload.pcm_audio_blake3.clone(),
+            RevocationIndexEntry {
+                certificate_id: stripped_committed.payload.certificate_id.clone(),
+                status: CertificateStatus::Valid,
+                tier: CertificateTier::Gold,
+                score_total: 92,
+                updated_at_utc: 1_796_600_100,
+                engine_logic_sha256: stripped_committed.payload.engine_logic_sha256.clone(),
+                registry_version: "2026.12.08-v5".to_owned(),
+                status_reason_code: "OK_VERIFIED_HUMAN_WORKFLOW".to_owned(),
+                craft_designation: Some(forensic_types::CraftDesignation::PureHumanCraft),
+            },
+        );
+        // Use distinct PCM key for the legacy cert so `cert` stays unindexed
+        let mut legacy_cert = cert.clone();
+        legacy_cert.payload.pcm_audio_blake3 = Blake3Hex::from_bytes([0xEE; 32]);
+        let legacy_msg = legacy_cert.payload.signing_message_bytes().expect("msg");
+        legacy_cert.ed25519_signature =
+            Ed25519SignatureHex::from_bytes(signing_key.sign(&legacy_msg).to_bytes());
+        legacy_cert.pq_algorithm = None;
+        legacy_cert.pq_authority_public_key = None;
+        legacy_cert.pq_signature = None;
+
+        let idx_payload = StaticRevocationIndexPayload {
+            schema_version: FORENSIC_SCHEMA_VERSION.to_owned(),
+            index_sequence: 5,
+            published_at_utc: 1_796_600_200,
+            authority_key_id: "veridaw-wasm-pq-test".to_owned(),
+            entries_by_pcm_blake3: entries,
+            pq_authority_key_id: Some("veridaw-wasm-pq-id".to_owned()),
+        };
+        let idx_msg = idx_payload.signing_message_bytes().expect("idx msg");
+        let idx_ed = signing_key.sign(&idx_msg);
+        let idx_pq = pq_signing_key
+            .try_sign_with_rng(&mut rng, &idx_msg, PQ_CTX_REVOCATION_INDEX_V1, false)
+            .expect("idx slh");
+        let signed_idx = StaticRevocationIndex {
+            payload: idx_payload,
+            authority_public_key: pk_hex.clone(),
+            ed25519_signature: Ed25519SignatureHex::from_bytes(idx_ed.to_bytes()),
+            pq_algorithm: Some(PQ_ALGORITHM_SLH_DSA_SHA2_128S.to_owned()),
+            pq_authority_public_key: Some(pq_pk_hex.clone()),
+            pq_signature: Some(SlhDsaSignatureHex::from_bytes(&idx_pq)),
+        };
+        let idx_json = serde_json::to_string(&signed_idx).expect("idx json");
+
+        // 2. Unindexed legacy cert must NOT inherit pq_verified=true from index
+        let unindexed_legacy: Value = serde_json::from_str(&verify_certificate_json(
+            &serde_json::to_string(&legacy_cert).expect("legacy"),
+            Some(idx_json.clone()),
+            Some(pk_hex.as_str().to_owned()),
+        ))
+        .expect("parse legacy");
+        assert_eq!(unindexed_legacy["ok"], Value::Bool(true));
+        assert_eq!(unindexed_legacy["pq_verified"], Value::Bool(false));
+
+        // 3. Compact #v1= committed cert with stripped pq_* passes when attested by PQ index
+        let compact_ok: Value = serde_json::from_str(&verify_certificate_json(
+            &serde_json::to_string(&stripped_committed).expect("stripped"),
+            Some(idx_json),
+            Some(pk_hex.as_str().to_owned()),
+        ))
+        .expect("parse compact ok");
+        assert_eq!(compact_ok["ok"], Value::Bool(true));
+        assert_eq!(compact_ok["pq_verified"], Value::Bool(true));
+
+        // Suppress unused mut warning while asserting full PQ fields work with committed payload
+        stripped_committed.pq_algorithm = Some(PQ_ALGORITHM_SLH_DSA_SHA2_128S.to_owned());
+        stripped_committed.pq_authority_public_key = Some(pq_pk_hex);
+        stripped_committed.pq_signature = Some(SlhDsaSignatureHex::from_bytes(&committed_pq));
+        let full_committed: Value = serde_json::from_str(&verify_certificate_json(
+            &serde_json::to_string(&stripped_committed).expect("full"),
+            None,
+            Some(pk_hex.as_str().to_owned()),
+        ))
+        .expect("parse full");
+        assert_eq!(full_committed["ok"], Value::Bool(true));
+        assert_eq!(full_committed["pq_verified"], Value::Bool(true));
     }
 
     #[test]

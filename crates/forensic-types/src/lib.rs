@@ -655,6 +655,7 @@ mod tests {
                 published_at_utc: 1_795_500_200,
                 authority_key_id: "root-2026".to_owned(),
                 entries_by_pcm_blake3: entries,
+                pq_authority_key_id: None,
             },
             authority_public_key: Ed25519PublicKeyHex::from_bytes([0x33; 32]),
             ed25519_signature: Ed25519SignatureHex::from_bytes([0x44; 64]),
@@ -712,6 +713,7 @@ mod tests {
             salt_hex: hex::encode(salt),
             authority_key_id: "root-2026".to_owned(),
             entries,
+            pq_authority_key_id: None,
         };
         assert_eq!(
             payload.lookup_canonical_uid(uid_a).unwrap(),
@@ -747,6 +749,7 @@ mod tests {
                 authority_key_id: "root-2026".to_owned(),
                 perceptual_fingerprint: None,
                 craft_designation: Some(CraftDesignation::HumanWithTechAssist),
+                pq_authority_key_id: None,
             },
             authority_public_key: Ed25519PublicKeyHex::from_bytes([0x06; 32]),
             ed25519_signature: Ed25519SignatureHex::from_bytes([0x07; 64]),
@@ -954,6 +957,7 @@ mod tests {
                 salted_uid_blake3: h_comp,
                 class: PluginClass::ClassBComp,
             }],
+            pq_authority_key_id: None,
         };
         assert_eq!(
             payload.lookup_canonical_uid(uid_comp).expect("lookup"),

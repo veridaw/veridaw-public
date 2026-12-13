@@ -269,7 +269,11 @@ fn decode_track_packets(
                     interleaved_f64.extend_from_slice(&scratch);
                 }
             }
-            Err(SymphoniaError::DecodeError(_)) => {}
+            Err(SymphoniaError::DecodeError(msg)) => {
+                return Err(DspExtractorError::UnsupportedOrMalformedContainer(format!(
+                    "corrupted audio packet: {msg}"
+                )));
+            }
             Err(err) => {
                 return Err(DspExtractorError::UnsupportedOrMalformedContainer(
                     err.to_string(),

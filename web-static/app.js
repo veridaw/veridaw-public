@@ -8,10 +8,10 @@ import init, {
   verify_certificate_json,
   verify_registry_bytes,
   verify_status_index_json,
-} from "./pkg/wasm_verifier.js?v=20261213c";
-import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261213c";
+} from "./pkg/wasm_verifier.js?v=20261213e";
+import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261213e";
 
-const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261213c", import.meta.url);
+const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261213e", import.meta.url);
 
 const DEMO_SHOWCASE_KEY_ID = "veridaw-demo-showcase-v1";
 const DEMO_SHOWCASE_PUBLIC_KEY =
@@ -111,6 +111,7 @@ const el = {
   resultHeadline: () => document.getElementById("resultHeadline"),
   statusBadge: () => document.getElementById("statusBadge"),
   metricsGrid: () => document.getElementById("metricsGrid"),
+  expertMetricsGrid: () => document.getElementById("expertMetricsGrid"),
   rawProofJson: () => document.getElementById("rawProofJson"),
   studioFolderDrop: () => document.getElementById("studioFolderDrop"),
   studioFolderInput: () => document.getElementById("studioFolderInput"),
@@ -146,6 +147,7 @@ const el = {
   studioResultHeadline: () => document.getElementById("studioResultHeadline"),
   studioStatusBadge: () => document.getElementById("studioStatusBadge"),
   studioMetricsGrid: () => document.getElementById("studioMetricsGrid"),
+  studioExpertMetricsGrid: () => document.getElementById("studioExpertMetricsGrid"),
   studioRawDigestJson: () => document.getElementById("studioRawDigestJson"),
 };
 
@@ -220,13 +222,7 @@ function updateTrustPill() {
   }
   if (state.indexReport?.ok && state.registryReport?.ok) {
     pill.setAttribute("data-state", "verified");
-    const pqOk = Boolean(state.indexReport.pq_verified || state.registryReport.pq_verified);
-    pill.textContent = t(
-      "trustVerified",
-      state.indexReport.index_sequence ?? 1,
-      state.registryReport.entry_count ?? 0,
-      pqOk,
-    );
+    pill.textContent = t("trustSimpleReady");
   } else {
     pill.setAttribute("data-state", "error");
     pill.textContent = t("trustError");
@@ -321,6 +317,8 @@ function renderResult(mode, fileName, payload) {
 
   const grid = el.metricsGrid();
   grid.textContent = "";
+  const expertGrid = el.expertMetricsGrid();
+  if (expertGrid) expertGrid.textContent = "";
 
   el.certActionsDock().hidden = !state.loadedCertificateJson;
 
@@ -334,19 +332,22 @@ function renderResult(mode, fileName, payload) {
     el.statusBadge().setAttribute("data-tone", statusTone("ANCHORS_OK", allOk));
     el.statusBadge().removeAttribute("data-tier");
 
-    addMetric(
-      grid,
-      t("lblAuthorityKey"),
-      `${payload.info.pinned_authority_key_id} (${payload.info.pinned_authority_public_key.slice(0, 12)}…)`,
-    );
+    addMetric(grid, t("lblAuthorityKey"), payload.info.pinned_authority_key_id || "—");
     addMetric(
       grid,
       t("lblPqHybrid"),
       pqPortalOk ? t("pqHybridOk", payload.info.pq_algorithm) : t("pqLegacyOnly"),
     );
-    addMetric(grid, t("lblRegistryVer"), payload.registry.registry_version || "—");
-    addMetric(grid, t("lblSaltedCount"), String(payload.registry.entry_count ?? 0));
-    addMetric(grid, t("lblIndexSeq"), `#${payload.index.index_sequence ?? "—"}`);
+    if (expertGrid) {
+      addMetric(
+        expertGrid,
+        t("lblAuthorityKey"),
+        `${payload.info.pinned_authority_key_id} (${payload.info.pinned_authority_public_key.slice(0, 12)}…)`,
+      );
+      addMetric(expertGrid, t("lblRegistryVer"), payload.registry.registry_version || "—");
+      addMetric(expertGrid, t("lblSaltedCount"), String(payload.registry.entry_count ?? 0));
+      addMetric(expertGrid, t("lblIndexSeq"), `#${payload.index.index_sequence ?? "—"}`);
+    }
     el.rawProofJson().textContent = JSON.stringify(payload, null, 2);
     return;
   }
@@ -355,18 +356,19 @@ function renderResult(mode, fileName, payload) {
   const effectiveStatus = payload.effective_status || (isOk ? t("unindexed") : "ERROR");
   const badgeTone = statusTone(payload.effective_status, isOk);
   const tierNorm = String(payload.certificate?.payload?.tier || "").trim().toUpperCase();
-  const craftCode = resolveCraftDesignation(payload.certificate?.payload);
-  const craftShort = isOk ? formatCraftShort(craftCode) : "";
-  const craftSuffix = craftShort ? ` · ${craftShort}` : "";
+  const isTamper = !isOk && /mismatch|tamper|corrupt|c2pa/i.test(String(payload.error || ""));
   el.resultModeLabel().textContent = payload.verification_mode || mode;
-  el.statusBadge().textContent =
-    mode === "demo" && isOk
-      ? `DEMO · Ed25519 VERIFIED${craftSuffix}`
-      : payload.pq_verified && isOk
-        ? `${tierNorm ? `${tierNorm} · ` : ""}${effectiveStatus} · PQ${craftSuffix}`
-        : tierNorm && isOk
-          ? `${tierNorm} · ${effectiveStatus}${craftSuffix}`
-          : effectiveStatus;
+  if (!isOk) {
+    el.statusBadge().textContent = isTamper ? t("badgeModifiedRejected") : "ERROR";
+  } else if (mode === "demo") {
+    el.statusBadge().textContent = `DEMO · ${tierNorm || "GOLD"}`;
+  } else if (tierNorm && payload.certificate?.payload?.score_total != null && effectiveStatus === "VALID") {
+    el.statusBadge().textContent = `${tierNorm} · ${payload.certificate.payload.score_total}/100`;
+  } else if (effectiveStatus === "VALID") {
+    el.statusBadge().textContent = t("badgeCertifiedHuman");
+  } else {
+    el.statusBadge().textContent = effectiveStatus;
+  }
   el.statusBadge().setAttribute("data-tone", badgeTone);
   if (isOk && (tierNorm === "GOLD" || tierNorm === "SILVER" || tierNorm === "BRONZE")) {
     el.statusBadge().setAttribute("data-tier", tierNorm.toLowerCase());
@@ -375,8 +377,18 @@ function renderResult(mode, fileName, payload) {
   }
 
   if (!isOk) {
-    el.resultHeadline().textContent = `${t("errorHeadline")}: ${fileName}`;
-    addMetric(grid, "Error", payload.error || "Unknown verification error");
+    el.resultHeadline().textContent = isTamper
+      ? t("tamperSimpleHeadline")
+      : `${t("errorHeadline")}: ${fileName}`;
+    addMetric(
+      grid,
+      t("lblEffectiveStatus"),
+      isTamper ? t("tamperSimpleDetail") : payload.error || "Unknown verification error",
+    );
+    if (expertGrid) {
+      addMetric(expertGrid, "File", fileName);
+      addMetric(expertGrid, "Detail", payload.error || "Unknown verification error");
+    }
     el.rawProofJson().textContent = JSON.stringify(payload, null, 2);
     return;
   }
@@ -395,15 +407,7 @@ function renderResult(mode, fileName, payload) {
     const cp = payload.certificate.payload;
     addMetric(grid, t("lblTierScore"), `${formatTierLabel(cp.tier)} (${cp.score_total}/100)`);
     addMetric(grid, t("lblCraftDesignation"), formatCraftLabel(resolveCraftDesignation(cp)));
-    if (cp.scoring_profile === "structural_composition") {
-      addMetric(grid, t("studioProfileLbl"), t("profileStructuralLabel"));
-    }
   }
-  addMetric(
-    grid,
-    t("lblPqHybrid"),
-    payload.pq_verified ? t("pqHybridOk", payload.pq_algorithm) : t("pqLegacyOnly"),
-  );
   if (mode === "match") {
     const matchDesc = payload.pcm_exact_match
       ? t("exactPcmLabel")
@@ -416,20 +420,38 @@ function renderResult(mode, fileName, payload) {
         : matchDesc;
     addMetric(grid, t("lblPerceptualSim"), simStr);
   }
-  if (payload.pcm_format) {
-    const f = payload.pcm_format;
+
+  if (expertGrid) {
     addMetric(
-      grid,
-      t("lblFormat"),
-      `${f.sample_rate_hz} Hz · ${f.channels} ch · ${Number(f.duration_seconds).toFixed(2)} s`,
+      expertGrid,
+      t("lblPqHybrid"),
+      payload.pq_verified ? t("pqHybridOk", payload.pq_algorithm) : t("pqLegacyOnly"),
     );
-  }
-  if (mode === "audio") {
-    addMetric(grid, t("lblC2pa"), payload.has_veridaw_assertion ? t("yes") : t("no"));
-  }
-  addMetric(grid, t("lblPcmHash"), payload.pcm_audio_blake3 || "—");
-  if (payload.revocation_index_sequence != null) {
-    addMetric(grid, t("lblIndexSeq"), `#${payload.revocation_index_sequence}`);
+    if (payload.certificate?.payload?.scoring_profile === "structural_composition") {
+      addMetric(expertGrid, t("studioProfileLbl"), t("profileStructuralLabel"));
+    }
+    if (payload.pcm_format) {
+      const f = payload.pcm_format;
+      addMetric(
+        expertGrid,
+        t("lblFormat"),
+        `${f.sample_rate_hz} Hz · ${f.channels} ch · ${Number(f.duration_seconds).toFixed(2)} s`,
+      );
+    }
+    if (mode === "audio") {
+      addMetric(expertGrid, t("lblC2pa"), payload.has_veridaw_assertion ? t("yes") : t("no"));
+      if (payload.c2pa_envelope_valid != null) {
+        addMetric(
+          expertGrid,
+          "C2PA Envelope",
+          payload.c2pa_envelope_valid ? t("yes") : t("no"),
+        );
+      }
+    }
+    addMetric(expertGrid, t("lblPcmHash"), payload.pcm_audio_blake3 || "—");
+    if (payload.revocation_index_sequence != null) {
+      addMetric(expertGrid, t("lblIndexSeq"), `#${payload.revocation_index_sequence}`);
+    }
   }
   el.rawProofJson().textContent = JSON.stringify(payload, null, 2);
 }
@@ -705,6 +727,8 @@ function renderStudioAuditResult(rep) {
   el.studioResultBox().hidden = false;
   const grid = el.studioMetricsGrid();
   grid.textContent = "";
+  const expertGrid = el.studioExpertMetricsGrid();
+  if (expertGrid) expertGrid.textContent = "";
   const badge = el.studioStatusBadge();
   if (!rep.ok) {
     badge.textContent = "ERROR";
@@ -724,9 +748,7 @@ function renderStudioAuditResult(rep) {
     has_class_b_assist_mention: s.class_b_count > 0,
   });
   const hasVetoAlert = s.class_c_count > 0 || histC > 0 || craftPred === "AUTONOMOUS_AI_REJECTED";
-  badge.textContent = hasVetoAlert
-    ? `VETO · ${formatCraftShort(craftPred)}`
-    : `DIGEST READY · ${formatCraftShort(craftPred)}`;
+  badge.textContent = hasVetoAlert ? t("badgeModifiedRejected") : t("studioSimpleReadyBadge");
   badge.setAttribute("data-tone", hasVetoAlert ? "danger" : compCount > 0 ? "warn" : "valid");
   el.studioResultHeadline().textContent = t("studioAuditDone");
   addMetric(grid, t("studioCraftLbl"), formatCraftLabel(craftPred));
@@ -739,50 +761,53 @@ function renderStudioAuditResult(rep) {
           ? t("profileStemsOrFrozenLabel")
           : t("profileStandardLabel");
   addMetric(grid, t("studioProfileLbl"), profLbl);
-  addMetric(grid, t("studioRGlobalLbl"), `${Math.round(Number(s.r_global_correlation) * 100)} % (${Number(s.r_global_correlation).toFixed(3)})`);
+  addMetric(grid, t("studioSimpleNextTitle"), t("studioSimpleNextValue"));
+
+  const targetExpert = expertGrid || grid;
+  addMetric(targetExpert, t("studioRGlobalLbl"), `${Math.round(Number(s.r_global_correlation) * 100)} % (${Number(s.r_global_correlation).toFixed(3)})`);
   if (s.tap_r_global != null) {
-    addMetric(grid, t("studioTapLbl"), `${Math.round(Number(s.tap_r_global) * 100)} % (${Number(s.tap_r_global).toFixed(3)})`);
+    addMetric(targetExpert, t("studioTapLbl"), `${Math.round(Number(s.tap_r_global) * 100)} % (${Number(s.tap_r_global).toFixed(3)})`);
   }
   if (s.log_rms_r_global != null) {
-    addMetric(grid, t("studioLogRmsLbl"), `${Math.round(Number(s.log_rms_r_global) * 100)} % (${Number(s.log_rms_r_global).toFixed(3)})`);
+    addMetric(targetExpert, t("studioLogRmsLbl"), `${Math.round(Number(s.log_rms_r_global) * 100)} % (${Number(s.log_rms_r_global).toFixed(3)})`);
   }
   if (s.midi_onset_correlation != null) {
-    addMetric(grid, t("studioOnsetLbl"), `${Math.round(Number(s.midi_onset_correlation) * 100)} % (${Number(s.midi_onset_correlation).toFixed(3)})`);
+    addMetric(targetExpert, t("studioOnsetLbl"), `${Math.round(Number(s.midi_onset_correlation) * 100)} % (${Number(s.midi_onset_correlation).toFixed(3)})`);
   }
   if (s.exported_stems_count > 0) {
-    addMetric(grid, t("studioStemsLbl"), String(s.exported_stems_count));
+    addMetric(targetExpert, t("studioStemsLbl"), String(s.exported_stems_count));
   }
-  addMetric(grid, t("studioBackupsLbl"), `${s.backup_snapshot_count ?? 0}`);
+  addMetric(targetExpert, t("studioBackupsLbl"), `${s.backup_snapshot_count ?? 0}`);
   addMetric(
-    grid,
+    targetExpert,
     t("studioMatchedSamplesLbl"),
     `${s.matched_local_samples ?? 0} / ${s.total_local_samples ?? 0}`,
   );
   addMetric(
-    grid,
+    targetExpert,
     t("studioRatiosLbl"),
     `${Math.round((s.freeze_energy_ratio ?? 0) * 100)}% Freeze / ${Math.round((s.recorded_energy_ratio ?? 0) * 100)}% Rec`,
   );
   addMetric(
-    grid,
+    targetExpert,
     t("studioPluginsLbl"),
     `${s.active_plugins_evaluated - (s.unclassified_plugin_count ?? 0)} / ${s.active_plugins_evaluated}`,
   );
   addMetric(
-    grid,
+    targetExpert,
     t("studioCompAssistLbl"),
     compCount > 0 ? `${compCount} (${Math.round(Number(s.class_b_comp_track_ratio_bp ?? 0) / 100)}%)` : "0",
   );
   if (histC > 0 || histComp > 0) {
     addMetric(
-      grid,
+      targetExpert,
       t("studioHistAlertLbl"),
       `${histC} ClassC / ${histComp} ClassBComp`,
     );
   }
-  addMetric(grid, t("lblPcmHash"), s.pcm_audio_blake3);
+  addMetric(targetExpert, t("lblPcmHash"), s.pcm_audio_blake3);
   if (s.reproducible_core_blake3) {
-    addMetric(grid, t("studioReproHashLbl"), s.reproducible_core_blake3);
+    addMetric(targetExpert, t("studioReproHashLbl"), s.reproducible_core_blake3);
   }
   const prettyDigest = JSON.stringify(rep.digest, null, 2);
   state.studioDigestJson = prettyDigest;
@@ -1241,7 +1266,38 @@ async function bootstrap() {
     ev.target.value = "";
   });
 
-  wireDropTarget(el.dropzone(), el.fileInput(), handleSelectedFile);
+  const mainDrop = el.dropzone();
+  mainDrop.addEventListener("click", () => el.fileInput().click());
+  mainDrop.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      el.fileInput().click();
+    }
+  });
+  mainDrop.addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+    mainDrop.classList.add("is-dragover");
+  });
+  mainDrop.addEventListener("dragleave", () => mainDrop.classList.remove("is-dragover"));
+  mainDrop.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    mainDrop.classList.remove("is-dragover");
+    void (async () => {
+      const dropped = await collectDroppedFiles(ev.dataTransfer);
+      if (dropped.length === 0) return;
+      const hasFolder = dropped.some((f) => f.resolvedRelativePath?.includes("/"));
+      const hasAls = dropped.some((f) => f.name.toLowerCase().endsWith(".als"));
+      if (hasFolder) {
+        setActiveTab("studio");
+        await handleStudioFolderSelected(dropped);
+      } else if (dropped.length === 1 && hasAls) {
+        setActiveTab("studio");
+        await handleStudioAlsSelected(dropped[0]);
+      } else {
+        await handleSelectedFile(dropped[0]);
+      }
+    })();
+  });
   el.studioFolderDrop().addEventListener("click", () => el.studioFolderInput().click());
   el.studioFolderDrop().addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" || ev.key === " ") {

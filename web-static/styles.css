@@ -41,11 +41,7 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background-color: var(--bg-canvas);
-  background-image:
-    radial-gradient(circle at 10% 0%, rgba(255, 118, 77, 0.06), transparent 36%),
-    radial-gradient(circle at 90% 10%, rgba(56, 189, 248, 0.04), transparent 34%);
-  background-attachment: fixed;
+  background-color: #131316;
   color: var(--text-primary);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   line-height: 1.5;
@@ -71,17 +67,17 @@ body {
 
 /* Swiss Grid: Single Master Container */
 .master-stage {
-  width: min(94vw, 1320px);
+  width: min(92vw, 920px);
   margin-inline: auto;
-  padding-block: clamp(16px, 2.2vw, 28px);
+  padding-block: clamp(18px, 2.8vw, 36px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--master-gap);
+  gap: clamp(16px, 2vw, 22px);
 }
 
 @media (min-width: 2200px) {
   .master-stage {
-    width: min(92vw, 1600px);
+    width: min(88vw, 1080px);
   }
 }
 
@@ -1409,5 +1405,188 @@ h3 {
   .mode-tab-btn,
   .progress-fill {
     transition: none;
+  }
+}
+
+/* ==========================================================================
+   Minimalist Musician-First Overrides (v1.2.1 — Calm Matte Editorial)
+   ========================================================================== */
+.hero-minimal {
+  text-align: center;
+  padding: clamp(8px, 1.5vw, 18px) 8px 4px;
+  display: grid;
+  gap: 10px;
+}
+
+.hero-minimal h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 3.2vw, 2.55rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+.hero-minimal .hero-lead {
+  margin: 0 auto;
+  max-width: 62ch;
+  font-size: clamp(0.95rem, 1.25vw, 1.06rem);
+  color: var(--text-secondary);
+}
+
+.mode-tabs {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+}
+
+.mode-tab-btn[aria-selected="true"] {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-color: var(--accent-live);
+  box-shadow: none;
+}
+
+.dropzone-hero {
+  padding: clamp(32px, 4vw, 52px) 22px;
+  margin-bottom: 16px;
+}
+
+.metrics-grid-calm {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.metrics-grid-calm .metric-value {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 0.96rem;
+}
+
+.studio-lead-calm {
+  margin: 0 0 16px 0;
+  color: var(--text-secondary);
+  font-size: 0.94rem;
+}
+
+.studio-pickers-2col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 14px;
+}
+
+.text-link-btn {
+  background: transparent;
+  border: 0;
+  padding: 4px 2px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  justify-self: start;
+}
+
+.text-link-btn:hover {
+  color: var(--text-primary);
+}
+
+.demo-kit-inline {
+  margin-top: 12px;
+  text-align: center;
+}
+
+.optional-stems-drawer {
+  background: var(--bg-recessed);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-ctl);
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.optional-stems-drawer summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 0.89rem;
+  font-weight: 600;
+}
+
+.optional-stems-body {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.optional-stems-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.beta-submit-inline {
+  margin-block: 4px;
+}
+
+.showcase-spotlight-calm {
+  grid-template-columns: minmax(0, 1.5fr) auto;
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+
+.showcase-spot-actions {
+  display: flex;
+  align-items: center;
+}
+
+.expert-drawer {
+  padding: 14px 20px;
+}
+
+.expert-drawer summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 0.91rem;
+}
+
+.expert-drawer summary:hover {
+  color: var(--text-primary);
+}
+
+.expert-drawer-stack {
+  margin-top: 16px;
+  display: grid;
+  gap: 18px;
+}
+
+.expert-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.expert-drawer-actions a.action-btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.threat-inline-note {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.threat-inline-note a {
+  color: var(--accent-live);
+}
+
+.site-footer {
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 767px) {
+  .studio-pickers-2col,
+  .showcase-spotlight-calm {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

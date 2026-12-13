@@ -83,10 +83,33 @@ fn verify_optional_pq_fields(
     pq_algorithm: Option<&str>,
     pq_public_key: Option<&SlhDsaPublicKeyHex>,
     pq_signature: Option<&SlhDsaSignatureHex>,
+    required_pq_key_id: Option<&str>,
+    require_pinned_pq: bool,
     expected_authority_pubkey: Option<&Ed25519PublicKeyHex>,
     message: &[u8],
     context: &[u8],
 ) -> Result<(), AuditorError> {
+    if let Some(req_id) = required_pq_key_id {
+        if req_id.trim().is_empty() {
+            return Err(AuditorError::CertificateVerificationFailed(
+                "payload commits to an empty pq_authority_key_id".to_owned(),
+            ));
+        }
+        if !has_complete {
+            return Err(AuditorError::CertificateVerificationFailed(
+                "post-quantum downgrade detected: payload commits to pq_authority_key_id but SLH-DSA signature is missing".to_owned(),
+            ));
+        }
+    }
+    if require_pinned_pq
+        && expected_authority_pubkey
+            .is_some_and(|ed| ed.as_str() == PINNED_AUTHORITY_PUBLIC_KEY_HEX)
+        && !has_complete
+    {
+        return Err(AuditorError::CertificateVerificationFailed(
+            "post-quantum downgrade detected: pinned production Strate B artifact requires SLH-DSA-SHA2-128s signature".to_owned(),
+        ));
+    }
     if !has_any {
         return Ok(());
     }
@@ -159,6 +182,8 @@ pub fn load_and_verify_registry(
         registry.pq_algorithm.as_deref(),
         registry.pq_authority_public_key.as_ref(),
         registry.pq_signature.as_ref(),
+        registry.payload.pq_authority_key_id.as_deref(),
+        true,
         expected_authority_pubkey,
         &msg,
         PQ_CTX_REGISTRY_V1,
@@ -189,6 +214,8 @@ pub fn verify_signed_certificate(
         cert.pq_algorithm.as_deref(),
         cert.pq_authority_public_key.as_ref(),
         cert.pq_signature.as_ref(),
+        cert.payload.pq_authority_key_id.as_deref(),
+        false,
         expected_authority_pubkey,
         &msg,
         PQ_CTX_CERTIFICATE_V1,
@@ -215,6 +242,8 @@ pub fn verify_revocation_index(
         index.pq_algorithm.as_deref(),
         index.pq_authority_public_key.as_ref(),
         index.pq_signature.as_ref(),
+        index.payload.pq_authority_key_id.as_deref(),
+        true,
         expected_authority_pubkey,
         &msg,
         PQ_CTX_REVOCATION_INDEX_V1,

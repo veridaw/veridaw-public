@@ -4,6 +4,7 @@
 
 - **Live Offline Portal (Browser WASM)**: [`https://veridaw.org`](https://veridaw.org)
 - **Certified Works Showcase**: [`https://veridaw.com`](https://veridaw.com)
+- **Security & Threat Model**: [`THREAT_MODEL.md`](THREAT_MODEL.md) (cryptographic guarantees, zero-upload trade-offs & counter-audit protocol)
 - **Defensive Whitepaper (CERN Zenodo DOI)**: [`10.5281/zenodo.25152156`](https://doi.org/10.5281/zenodo.25152156)
 - **Software Heritage Archive (SWHID)**: [`swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85`](https://archive.softwareheritage.org/swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85)
 - **Licenses**: `GNU AGPL-3.0-only` (code) · [`DATABASE_LICENSE.txt`](DATABASE_LICENSE.txt) (Strate B salted registry)
@@ -87,6 +88,7 @@ cargo run --release -p cli-auditor -- audit /path/to/ProjectFolder/song.als --ma
   - Studio (`571,3 Mo`, 12 pistes gelées, 4 min, 15 backups) : CLI **`29,8 s`** (`2,65 Go` RAM pic) · Chrome WASM `~55–75 s`.
   - Lourd (`1 098,7 Mo`, 24 pistes gelées, 4 min, 30 backups) : CLI **`60,1 s`** (`3,70 Go` RAM pic — utiliser `veridaw-cli` 64 bits).
 - **Garantie de reproductibilité scientifique** : relancer l'audit plusieurs fois sur le même projet et le même master produit toujours le même condensat reproductible (`reproducible_core_blake3`) entre exécutions, machines et entre `veridaw-cli` et `wasm-verifier` navigateur.
+- **Modèle de menace & limites transparentes** : consultez [`THREAT_MODEL.md`](THREAT_MODEL.md) (garanties Ed25519 / `SLH-DSA` anti-downgrade, contre-audit `als_project_tree_blake3` et frontières hors ligne).
 - **Test rapide sans risque (séquence sans importance / Kit Démo)** : aucun besoin d'exposer un morceau inédit — testez d'abord en Mode Avion sur une esquisse de 30 secondes ou téléchargez `web-static/data/veridaw_demo_sandbox_kit.zip` (~6,6 Mo, 3 pistes gelées + 5 sauvegardes + master) pour vérifier la reproductibilité à l'identique.
 - **Licences** : Code logiciel soumis exclusivement à la **GNU AGPL-3.0-only** assortie des clauses de l'Article 7 (voir [`LICENSE`](LICENSE)). Le registre salé des greffons (`data/plugins_registry.*`) est exclu de l'AGPLv3 et protégé par le droit d'auteur et le droit *sui generis* des bases de données (Articles L112-3 et L341-1 à L343-7 du CPI — voir [`DATABASE_LICENSE.txt`](DATABASE_LICENSE.txt)).
 

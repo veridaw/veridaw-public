@@ -747,6 +747,24 @@ fn decoder_supports_minimal_flac_container() {
     assert_eq!(decoded.format.sample_rate_hz, 44_100);
     assert_eq!(decoded.format.channels, 1);
     assert_eq!(decoded.format.total_frames, 192);
+
+    // Appending a second FLAC frame whose frame header CRC8 + footer CRC16 are valid,
+    // but whose subframe header (0x3E = reserved type) triggers Symphonia DecodeError,
+    // must fail loudly instead of silently returning a partial hash of frame 0 only.
+    let mut bad_flac = flac;
+    let mut bad_frame = vec![0xFF, 0xF8, 0x19, 0x08, 0x01]; // frame 1
+    bad_frame.push(flac_crc8(&bad_frame));
+    bad_frame.push(0x3E); // reserved/invalid subframe type -> DecodeError
+    bad_frame.extend_from_slice(&0x1234_i16.to_be_bytes());
+    let bad_crc16 = flac_crc16(&bad_frame);
+    bad_frame.extend_from_slice(&bad_crc16.to_be_bytes());
+    bad_flac.extend_from_slice(&bad_frame);
+    let err = decode_audio_bytes(&bad_flac, AudioContainerHint::Auto)
+        .expect_err("corrupted FLAC subframe packet must fail decoding immediately");
+    assert!(
+        matches!(err, DspExtractorError::UnsupportedOrMalformedContainer(_)),
+        "unexpected error variant: {err:?}"
+    );
 }
 
 #[test]

@@ -254,4 +254,15 @@ fn strate_b_signed_artifacts_verify_against_pinned_key() {
         fs::read(data_dir.join("status_index.signed.json")).expect("read status_index.signed.json");
     let index: StaticRevocationIndex = serde_json::from_slice(&idx_bytes).expect("parse index");
     verify_revocation_index(&index, Some(&pinned)).expect("verify signed status index");
+
+    let mut downgraded_index = index;
+    downgraded_index.pq_algorithm = None;
+    downgraded_index.pq_authority_public_key = None;
+    downgraded_index.pq_signature = None;
+    let err = verify_revocation_index(&downgraded_index, Some(&pinned))
+        .expect_err("pinned production status index must reject PQ downgrade");
+    assert!(
+        err.to_string().contains("downgrade"),
+        "expected downgrade error, got: {err}"
+    );
 }

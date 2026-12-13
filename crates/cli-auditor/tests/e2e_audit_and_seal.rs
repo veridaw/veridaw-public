@@ -247,6 +247,7 @@ fn verify_c2pa_seal_and_revocation(
         authority_key_id: "veridaw-e2e-test-key".to_owned(),
         perceptual_fingerprint: digest.perceptual_fingerprint.clone(),
         craft_designation: None,
+        pq_authority_key_id: None,
     };
     let sig = signing_key.sign(&cert_payload.signing_message_bytes().expect("cert msg"));
     let cert = SignedCertificateRecord {
@@ -278,6 +279,11 @@ fn verify_c2pa_seal_and_revocation(
     .expect("verify sealed wav");
     assert_eq!(verified.pcm_audio_blake3, digest.pcm_audio_blake3);
     assert_eq!(verified.effective_status, CertificateStatus::Valid);
+    assert!(
+        verified.c2pa_envelope_valid,
+        "expected intact outer C2PA envelope (state={})",
+        verified.c2pa_validation_state
+    );
 
     let mut map = BTreeMap::new();
     map.insert(
@@ -300,6 +306,7 @@ fn verify_c2pa_seal_and_revocation(
         published_at_utc: 1_764_500_000,
         authority_key_id: cert.payload.authority_key_id.clone(),
         entries_by_pcm_blake3: map,
+        pq_authority_key_id: None,
     };
     let idx_sig = signing_key.sign(&idx_payload.signing_message_bytes().expect("idx msg"));
     let rev_index = StaticRevocationIndex {
