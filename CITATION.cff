@@ -1,28 +1,11 @@
 cff-version: 1.2.0
-message: "If you use VeriDAW in your work, please cite both the software release and the defensive technical specification."
-title: "VeriDAW: Offline Zero-Knowledge Forensic Audit and C2PA Provenance Protocol for DAWs"
-version: 1.1.0
-date-released: 2026-12-13
+message: "If you use this software, please cite it using the metadata below."
+title: "VeriDAW"
+version: "1.1.0"
 doi: 10.5281/zenodo.25152156
+date-released: 2026-12-13
 license: AGPL-3.0-only
-url: https://veridaw.org
-repository-code: https://github.com/veridaw/veridaw-public
+url: "https://veridaw.org"
+repository-code: "https://github.com/veridaw/veridaw-public"
 authors:
-  - name: VeriDAW Project
-keywords:
-  - VeriDAW
-  - C2PA
-  - Ableton Live
-  - Audio Forensics
-  - Zero-Knowledge Proof
-  - WebAssembly
-  - Post-Quantum Cryptography
-  - SLH-DSA
-  - Ed25519
-preferred-citation:
-  type: report
-  title: "VeriDAW v1.0.0: Offline Zero-Knowledge Forensic Audit and C2PA Provenance Protocol for Digital Audio Workstations"
-  authors:
-    - name: VeriDAW Project
-  doi: 10.5281/zenodo.25152156
-  year: 2026
+  - name: "VeriDAW Project"
