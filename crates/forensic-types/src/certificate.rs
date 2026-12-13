@@ -37,6 +37,20 @@ pub enum ScoringProfile {
     HardwareOrFrozen,
 }
 
+/// 4-tier human-craft and AI-assistance designation displayed alongside certification tier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CraftDesignation {
+    /// 100% human composition, arrangement, mixing, and automation with zero AI assistance.
+    PureHumanCraft,
+    /// 100% human musical composition with technical mixing/mastering/automation assistance (`ClassB`).
+    HumanWithTechAssist,
+    /// Human production using co-composition / harmonic / MIDI assistance (`ClassBComp`, capped below `Gold`).
+    CoAssistedComposition,
+    /// Autonomous AI generation or laundering vetoed by the authority.
+    AutonomousAiRejected,
+}
+
 /// Canonical unsigned payload sealed inside a `SignedCertificateRecord`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CertificatePayload {
@@ -59,6 +73,9 @@ pub struct CertificatePayload {
     /// Optional transcoding-resilient perceptual audio fingerprint sealed under `Ed25519`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub perceptual_fingerprint: Option<PerceptualAudioFingerprint>,
+    /// Optional 4-tier craft & assistance designation (`None` in legacy v1 certificates).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub craft_designation: Option<CraftDesignation>,
 }
 
 impl CertificatePayload {
@@ -118,6 +135,9 @@ pub struct RevocationIndexEntry {
     pub engine_logic_sha256: Sha256Hex,
     pub registry_version: String,
     pub status_reason_code: String,
+    /// Optional 4-tier craft & assistance designation (`None` in legacy v1 index entries).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub craft_designation: Option<CraftDesignation>,
 }
 
 /// Unsigned static revocation index payload indexed by invariant `pcm_audio_blake3`.

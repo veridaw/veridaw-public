@@ -13,6 +13,7 @@
 - **100% Air-Gapped Client (`cli-auditor`)**: No network crates (`Cargo.lock` verified automatically), no telemetry uploads, no account required. Only a compact zero-knowledge `ForensicDigest` (~15 KB canonical JSON) is produced — never your MIDI notes, PCM audio, local file paths, or track names.
 - **Rust-Native DSP & Memory Safety (`#![forbid(unsafe_code)]`)**: Pure Rust `f64` signal processing (`symphonia`, `realfft`, zero-phase 4th-order Butterworth filter banks, trapezoidal Tempo mapping, Welch spectral telemetry, BWF `bext`, C2PA JUMBF sealing).
 - **WebAssembly Verification Portal (`web-static/`)**: Static client-side verification of C2PA-sealed WAV/FLAC masters via `wasm32-unknown-unknown` on `https://veridaw.org`.
+- **4-Tier Craft & AI Assistance Balance (`CraftDesignation`)**: VeriDAW fairly differentiates **100% Pure Human Craft** (`GOLD`/`SILVER`/`BRONZE`), **Human Craft + Technical Mixing/Automation Assist** (`GOLD` eligible, transparently labeled without penalizing workflow helpers or legitimate audio samples), **Co-Assisted Composition** (harmonic/MIDI co-composition tools, capped at `SILVER`/`BRONZE` when materially edited by the human), and **Autonomous AI Rejected** (hard veto, including anti-cheat detection across deleted `Backup/` snapshots, auxiliary MIDI routing, and synthetic batch imports).
 
 ### System Requirements, Limits & Benchmarks (EN)
 
@@ -50,6 +51,7 @@
 
 - **Client 100 % hors réseau (`cli-auditor`)** : aucune dépendance réseau dans `Cargo.lock` (test automatisé bloquant), aucun envoi d'audio PCM, de notes MIDI, de noms de pistes ou de chemins locaux. Seul un condensat canonique irréversible `ForensicDigest` (~15 Ko) est produit.
 - **Portail WebAssembly statique (`https://veridaw.org`)** : vérification locale dans le navigateur des masters WAV/FLAC scellés en C2PA.
+- **Équilibre à 4 niveaux (`CraftDesignation`)** : distinction juste entre **100 % Pur Artisanal Humain** (éligible OR/ARGENT/BRONZE), **Artisanal + Assistance Technique / Automatisation** (éligible OR avec mention dédiée, sans pénaliser les assistants de mixage ni l'usage légitime de samples), **Co-Composition Assistée par IA** (outils harmoniques/MIDI plafonnés ARGENT/BRONZE si retravaillés humainement), et **IA Autonome Rejetée** (veto incluant détection rétroactive dans l'historique `Backup/`, pistes MIDI auxiliaires et imports synthétiques).
 
 ### Prérequis Matériels, Logiciels & Temps de Calcul (FR)
 

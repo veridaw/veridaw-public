@@ -1,0 +1,22 @@
+{
+  "labels": {
+    "en": "VeriDAW",
+    "fr": "VeriDAW"
+  },
+  "descriptions": {
+    "en": "offline zero-knowledge forensic audit and C2PA provenance protocol for DAW sessions",
+    "fr": "protocole hors ligne d'audit forensique à divulgation nulle et de provenance C2PA pour STAN"
+  },
+  "claims": {
+    "instance_of": [
+      "free and open-source software",
+      "cryptographic protocol"
+    ],
+    "programming_language": "Rust (Q575650)",
+    "license": "GNU Affero General Public License v3.0 (Q10513445)",
+    "official_website": "https://veridaw.org",
+    "source_code_repository": "https://github.com/veridaw",
+    "software_heritage_swhid": "swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85",
+    "described_at_doi": "10.5281/zenodo.25152156"
+  }
+}

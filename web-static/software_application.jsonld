@@ -1,0 +1,19 @@
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "VeriDAW",
+  "applicationCategory": "SecurityApplication",
+  "operatingSystem": "Windows, Linux, macOS, WebAssembly",
+  "url": "https://veridaw.org",
+  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+  "author": {
+    "@type": "Organization",
+    "name": "VeriDAW Project"
+  },
+  "programmingLanguage": "Rust",
+  "sameAs": [
+    "https://github.com/veridaw",
+    "https://doi.org/10.5281/zenodo.25152156",
+    "https://archive.softwareheritage.org/swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85"
+  ]
+}

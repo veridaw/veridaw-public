@@ -1541,6 +1541,7 @@ pub fn parse_als_stream_with_limit(
         midi_note_events_count: state.midi_note_events_count,
         automation_envelopes_count: state.automation_envelopes_count,
         observed_pointee_ids,
+        observed_plugin_uids: BTreeSet::new(),
     };
 
     Ok(ParsedAlsDocument {

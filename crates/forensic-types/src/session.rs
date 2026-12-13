@@ -163,6 +163,9 @@ pub struct MidiBiometricsAggregate {
     /// Lag-1 Pearson autocorrelation `[-1.0, 1.0]` of chronological signed micro-timing deviations.
     #[serde(default)]
     pub micro_timing_lag1_autocorr: f64,
+    /// Fraction `[0.0, 1.0]` of enabled MIDI notes aligned to the 1/16th grid within `1e-4` beats.
+    #[serde(default)]
+    pub grid_snapped_note_ratio: f64,
 }
 
 impl MidiBiometricsAggregate {
@@ -197,6 +200,10 @@ impl MidiBiometricsAggregate {
             (
                 "MidiBiometricsAggregate.micro_timing_lag1_autocorr",
                 self.micro_timing_lag1_autocorr,
+            ),
+            (
+                "MidiBiometricsAggregate.grid_snapped_note_ratio",
+                self.grid_snapped_note_ratio,
             ),
         ] {
             if !val.is_finite() {
@@ -463,6 +470,9 @@ pub struct NormalizedSession {
     pub sample_provenances: Vec<SampleProvenanceRecord>,
     pub tempo_automation: TempoAutomationMap,
     pub local_midi_activity: Vec<LocalMidiActivityEvent>,
+    /// Canonical UIDs observed in `Backup/*.als` or on auxiliary/muted MIDI tracks (zero paths/names).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub historical_and_aux_plugin_uids: Vec<String>,
 }
 
 impl NormalizedSession {

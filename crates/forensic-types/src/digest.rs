@@ -65,6 +65,16 @@ impl BandCorrelations {
     }
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
+}
+
 /// Aggregated plugin classification counts against the salted `plugins_registry`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginClassificationSummary {
@@ -72,6 +82,19 @@ pub struct PluginClassificationSummary {
     pub class_b_count: u32,
     pub class_c_count: u32,
     pub class_b_salted_hashes: Vec<Blake3Hex>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub class_b_comp_count: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub class_b_comp_salted_hashes: Vec<Blake3Hex>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub historical_class_b_count: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub historical_class_b_comp_count: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub historical_class_c_count: u32,
+    /// Share of active MIDI/instrument tracks using a `ClassBComp` assistant in basis points (`0..=10000`).
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub class_b_comp_track_ratio_bp: u16,
 }
 
 /// Compact zero-knowledge forensics detecting stem-splitter laundering across Arrangement clips.
@@ -187,6 +210,9 @@ pub struct StructuralIndicators {
     /// Anti-stem-splitter forensic summary across multi-stem arrangements (`None` if `< 2` clips).
     #[serde(default)]
     pub stem_split_forensics: Option<StemSplitForensics>,
+    /// Maximum fraction `[0.0, 1.0]` of final MIDI notes appearing in a single backup transition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_max_single_step_note_surge_ratio: Option<f64>,
 }
 
 impl StructuralIndicators {
@@ -220,6 +246,13 @@ impl StructuralIndicators {
         }
         if let Some(stem_fp) = &self.stem_split_forensics {
             stem_fp.validate()?;
+        }
+        if let Some(surge) = self.backup_max_single_step_note_surge_ratio
+            && !surge.is_finite()
+        {
+            return Err(ForensicTypeError::NonFiniteFloat {
+                field: "StructuralIndicators.backup_max_single_step_note_surge_ratio",
+            });
         }
         Ok(())
     }
@@ -368,6 +401,16 @@ impl ForensicDigest {
             class_a_count: u32,
             class_b_count: u32,
             class_c_count: u32,
+            #[serde(skip_serializing_if = "is_zero_u32")]
+            class_b_comp_count: u32,
+            #[serde(skip_serializing_if = "is_zero_u32")]
+            historical_class_b_count: u32,
+            #[serde(skip_serializing_if = "is_zero_u32")]
+            historical_class_b_comp_count: u32,
+            #[serde(skip_serializing_if = "is_zero_u32")]
+            historical_class_c_count: u32,
+            #[serde(skip_serializing_if = "is_zero_u16")]
+            class_b_comp_track_ratio_bp: u16,
             unclassified_plugin_uids: Vec<&'a str>,
             r_global_q64: i64,
             band1_q64: i64,
@@ -400,6 +443,8 @@ impl ForensicDigest {
             unique_velocity_levels: u32,
             micro_timing_std_beats_q64: i64,
             micro_timing_lag1_autocorr_q64: i64,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            grid_snapped_note_ratio_q64: Option<i64>,
             recorded_energy_ratio_q64: i64,
             freeze_energy_ratio_q64: i64,
             imported_energy_ratio_q64: i64,
@@ -409,6 +454,8 @@ impl ForensicDigest {
             preexisting_c2pa_generative_detected: bool,
             backup_min_pointee_continuity_q64: Option<i64>,
             stem_split_forensics: Option<ReproStemSplit>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            backup_max_single_step_note_surge_ratio_q64: Option<i64>,
             master_spectral_telemetry: ReproTelemetry,
             long_sample_telemetries: Vec<ReproLongSample<'a>>,
             perceptual_fingerprint: Option<&'a PerceptualAudioFingerprint>,
@@ -456,6 +503,11 @@ impl ForensicDigest {
             class_a_count: self.plugin_classification.class_a_count,
             class_b_count: self.plugin_classification.class_b_count,
             class_c_count: self.plugin_classification.class_c_count,
+            class_b_comp_count: self.plugin_classification.class_b_comp_count,
+            historical_class_b_count: self.plugin_classification.historical_class_b_count,
+            historical_class_b_comp_count: self.plugin_classification.historical_class_b_comp_count,
+            historical_class_c_count: self.plugin_classification.historical_class_c_count,
+            class_b_comp_track_ratio_bp: self.plugin_classification.class_b_comp_track_ratio_bp,
             unclassified_plugin_uids: unclassified,
             r_global_q64: q64(self.r_global_correlation),
             band1_q64: q64(self.band_correlations.band1_low_20_150hz),
@@ -488,6 +540,8 @@ impl ForensicDigest {
             unique_velocity_levels: bio.unique_velocity_levels,
             micro_timing_std_beats_q64: q64(bio.micro_timing_std_beats),
             micro_timing_lag1_autocorr_q64: q64(bio.micro_timing_lag1_autocorr),
+            grid_snapped_note_ratio_q64: (bio.grid_snapped_note_ratio > 0.0)
+                .then(|| q64(bio.grid_snapped_note_ratio)),
             recorded_energy_ratio_q64: q64(ind.recorded_energy_ratio),
             freeze_energy_ratio_q64: q64(ind.freeze_energy_ratio),
             imported_energy_ratio_q64: q64(ind.imported_energy_ratio),
@@ -502,6 +556,9 @@ impl ForensicDigest {
                 mean_cross_stem_bleed_q64: q64(sf.mean_cross_stem_bleed),
                 stem_split_suspicion_score_q64: q64(sf.stem_split_suspicion_score),
             }),
+            backup_max_single_step_note_surge_ratio_q64: ind
+                .backup_max_single_step_note_surge_ratio
+                .map(q64),
             master_spectral_telemetry: ReproTelemetry(
                 self.master_spectral_telemetry.to_scalar_array().map(q32),
             ),

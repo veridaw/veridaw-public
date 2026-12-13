@@ -246,6 +246,7 @@ fn verify_c2pa_seal_and_revocation(
         unclassified_plugin_count: 1,
         authority_key_id: "veridaw-e2e-test-key".to_owned(),
         perceptual_fingerprint: digest.perceptual_fingerprint.clone(),
+        craft_designation: None,
     };
     let sig = signing_key.sign(&cert_payload.signing_message_bytes().expect("cert msg"));
     let cert = SignedCertificateRecord {
@@ -290,6 +291,7 @@ fn verify_c2pa_seal_and_revocation(
             engine_logic_sha256: cert.payload.engine_logic_sha256.clone(),
             registry_version: "2026.12.01-v2".to_owned(),
             status_reason_code: "VETO_CLASS_C_PLUGIN".to_owned(),
+            craft_designation: None,
         },
     );
     let idx_payload = StaticRevocationIndexPayload {

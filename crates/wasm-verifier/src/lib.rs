@@ -202,7 +202,13 @@ struct BrowserAuditSummary {
     active_plugins_evaluated: usize,
     class_a_count: u32,
     class_b_count: u32,
+    class_b_comp_count: u32,
     class_c_count: u32,
+    historical_class_b_count: u32,
+    historical_class_b_comp_count: u32,
+    historical_class_c_count: u32,
+    class_b_comp_track_ratio_bp: u16,
+    predicted_craft_designation: &'static str,
     unclassified_plugin_count: usize,
     external_sample_count: usize,
     unrolled_midi_events: usize,
@@ -1157,8 +1163,11 @@ fn classify_session_plugins_browser(
     let salt = registry.payload.salt_bytes().map_err(|e| e.to_string())?;
     let mut class_a = 0_u32;
     let mut class_b = 0_u32;
+    let mut class_b_comp = 0_u32;
     let mut class_c = 0_u32;
     let mut class_b_hashes = BTreeSet::<Blake3Hex>::new();
+    let mut class_b_comp_hashes = BTreeSet::<Blake3Hex>::new();
+    let mut comp_tracks = BTreeSet::<u32>::new();
     let mut unclassified = BTreeSet::<String>::new();
 
     for sig in &session.active_plugins {
@@ -1172,18 +1181,64 @@ fn classify_session_plugins_browser(
                 class_b = class_b.saturating_add(1);
                 class_b_hashes.insert(compute_salted_plugin_hash(&salt, &sig.canonical_uid));
             }
+            Some(PluginClass::ClassBComp) => {
+                class_b_comp = class_b_comp.saturating_add(1);
+                comp_tracks.insert(sig.track_index);
+                class_b_comp_hashes.insert(compute_salted_plugin_hash(&salt, &sig.canonical_uid));
+            }
             Some(PluginClass::ClassC) => class_c = class_c.saturating_add(1),
             None => {
                 unclassified.insert(sig.canonical_uid.clone());
             }
         }
     }
+
+    let mut hist_b = 0_u32;
+    let mut hist_b_comp = 0_u32;
+    let mut hist_c = 0_u32;
+    for uid in &session.historical_and_aux_plugin_uids {
+        match registry
+            .payload
+            .lookup_canonical_uid(uid)
+            .map_err(|e| e.to_string())?
+        {
+            Some(PluginClass::ClassB) => hist_b = hist_b.saturating_add(1),
+            Some(PluginClass::ClassBComp) => hist_b_comp = hist_b_comp.saturating_add(1),
+            Some(PluginClass::ClassC) => hist_c = hist_c.saturating_add(1),
+            Some(PluginClass::ClassA) | None => {}
+        }
+    }
+
+    let active_midi_count = session
+        .active_tracks
+        .iter()
+        .filter(|t| {
+            t.kind == TrackKind::Midi
+                && t.speaker_enabled
+                && t.routed_to_main_bus
+                && t.volume_linear > 0.0
+        })
+        .count();
+    let class_b_comp_track_ratio_bp = if comp_tracks.is_empty() {
+        0
+    } else {
+        let denom = active_midi_count.max(1);
+        u16::try_from((comp_tracks.len().saturating_mul(10_000) / denom).min(10_000))
+            .unwrap_or(10_000)
+    };
+
     Ok((
         PluginClassificationSummary {
             class_a_count: class_a,
             class_b_count: class_b,
             class_c_count: class_c,
             class_b_salted_hashes: class_b_hashes.into_iter().collect(),
+            class_b_comp_count: class_b_comp,
+            class_b_comp_salted_hashes: class_b_comp_hashes.into_iter().collect(),
+            historical_class_b_count: hist_b,
+            historical_class_b_comp_count: hist_b_comp,
+            historical_class_c_count: hist_c,
+            class_b_comp_track_ratio_bp,
         },
         unclassified.into_iter().collect(),
     ))
@@ -1255,6 +1310,28 @@ fn build_browser_structural_indicators(
         0
     };
 
+    let backup_max_single_step_note_surge_ratio = if backup_snapshot_count >= 2 {
+        let final_notes = session
+            .backup_chronology
+            .last()
+            .map_or(0, |s| s.midi_note_events_count);
+        if final_notes >= 120 {
+            let max_delta = session
+                .backup_chronology
+                .iter()
+                .skip(1)
+                .filter_map(|s| u64::try_from(s.midi_note_events_delta).ok())
+                .max()
+                .unwrap_or(0);
+            #[allow(clippy::cast_precision_loss)]
+            Some(((max_delta as f64) / (final_notes as f64)).clamp(0.0, 1.0))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     let (active_midi, active_audio, active_return, active_group) = count_active_tracks(session);
     let mut total_env = 0_u64;
     let mut total_pts = 0_u64;
@@ -1289,6 +1366,7 @@ fn build_browser_structural_indicators(
         preexisting_c2pa_generative_detected: samples.preexisting_c2pa_generative_detected,
         backup_min_pointee_continuity,
         stem_split_forensics,
+        backup_max_single_step_note_surge_ratio,
     }
 }
 
@@ -1480,13 +1558,33 @@ fn evaluate_browser_audit(
         .reproducible_core_blake3()
         .map_err(|e| e.to_string())?;
 
+    let predicted_craft_designation = if digest.plugin_classification.class_c_count > 0
+        || digest.plugin_classification.historical_class_c_count > 0
+    {
+        "AUTONOMOUS_AI_REJECTED"
+    } else if digest.plugin_classification.class_b_comp_count > 0
+        || digest.plugin_classification.historical_class_b_comp_count > 0
+    {
+        "CO_ASSISTED_COMPOSITION"
+    } else if digest.plugin_classification.class_b_count > 0 {
+        "HUMAN_WITH_TECH_ASSIST"
+    } else {
+        "PURE_HUMAN_CRAFT"
+    };
+
     let summary = BrowserAuditSummary {
         r_global_correlation: digest.r_global_correlation,
         optimal_lag_seconds: digest.band_correlations.optimal_lag_seconds,
         active_plugins_evaluated,
         class_a_count: digest.plugin_classification.class_a_count,
         class_b_count: digest.plugin_classification.class_b_count,
+        class_b_comp_count: digest.plugin_classification.class_b_comp_count,
         class_c_count: digest.plugin_classification.class_c_count,
+        historical_class_b_count: digest.plugin_classification.historical_class_b_count,
+        historical_class_b_comp_count: digest.plugin_classification.historical_class_b_comp_count,
+        historical_class_c_count: digest.plugin_classification.historical_class_c_count,
+        class_b_comp_track_ratio_bp: digest.plugin_classification.class_b_comp_track_ratio_bp,
+        predicted_craft_designation,
         unclassified_plugin_count: digest.unclassified_plugin_uids.len(),
         external_sample_count,
         unrolled_midi_events,
@@ -2002,6 +2100,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
             unclassified_plugin_count: 0,
             authority_key_id: "veridaw-wasm-test-key".to_owned(),
             perceptual_fingerprint: None,
+            craft_designation: None,
         };
         let sig = signing_key.sign(&cert_payload.signing_message_bytes().expect("cert msg"));
         let cert = SignedCertificateRecord {
@@ -2069,6 +2168,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
                 engine_logic_sha256: cert.payload.engine_logic_sha256.clone(),
                 registry_version: "2026.12.01-v2".to_owned(),
                 status_reason_code: "VETO_CLASS_C_PLUGIN".to_owned(),
+                craft_designation: None,
             },
         );
         let idx_payload = StaticRevocationIndexPayload {
@@ -2184,6 +2284,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
             unclassified_plugin_count: 0,
             authority_key_id: "veridaw-wasm-fp-test".to_owned(),
             perceptual_fingerprint: Some(fp),
+            craft_designation: None,
         };
         let sig = signing_key.sign(&cert_payload.signing_message_bytes().expect("msg"));
         let cert_json = serde_json::to_string(&SignedCertificateRecord {
@@ -2580,6 +2681,7 @@ MC4CAQAwBQYDK2VwBCIEIKQA/75esBAwd3IP676M3PKTWhkHzOA7+exQNtjgBVxY\n\
             unclassified_plugin_count: 0,
             authority_key_id: "veridaw-wasm-pq-test".to_owned(),
             perceptual_fingerprint: None,
+            craft_designation: Some(forensic_types::CraftDesignation::PureHumanCraft),
         };
         let mut rng = TestDummyRng;
         let msg = cert_payload.signing_message_bytes().expect("msg");

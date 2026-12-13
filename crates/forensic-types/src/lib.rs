@@ -16,8 +16,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub use certificate::{
-    CertificatePayload, CertificateStatus, CertificateTier, RevocationIndexEntry, ScoringProfile,
-    SignedCertificateRecord, StaticRevocationIndex, StaticRevocationIndexPayload,
+    CertificatePayload, CertificateStatus, CertificateTier, CraftDesignation, RevocationIndexEntry,
+    ScoringProfile, SignedCertificateRecord, StaticRevocationIndex, StaticRevocationIndexPayload,
 };
 pub use digest::{
     BandCorrelations, ForensicDigest, LongSampleSpectralEntry, PcmFormatSummary,
@@ -406,6 +406,55 @@ mod tests {
         }
     }
 
+    fn sample_structural_indicators() -> StructuralIndicators {
+        StructuralIndicators {
+            topology_valid: true,
+            topology_anomaly_count: 0,
+            next_pointee_id: 4096,
+            backup_snapshot_count: 4,
+            backup_distinct_timestamps_count: 4,
+            backup_non_monotonic_steps: 2,
+            backup_span_seconds: 7200,
+            active_midi_tracks: 3,
+            active_audio_tracks: 2,
+            active_return_tracks: 1,
+            active_group_tracks: 1,
+            total_automation_envelopes: 14,
+            total_automation_points: 220,
+            midi_biometrics: MidiBiometricsAggregate {
+                total_enabled_notes: 480,
+                disabled_notes_count: 12,
+                out_of_loop_residual_notes_count: 8,
+                mpe_expression_events_count: 32,
+                velocity_mean: 88.4,
+                velocity_std_dev: 14.2,
+                off_velocity_mean: 64.0,
+                off_velocity_std_dev: 9.1,
+                velocity_deviation_mean: 4.5,
+                velocity_deviation_nonzero_ratio: 0.42,
+                unique_velocity_levels: 41,
+                micro_timing_std_beats: 0.015,
+                micro_timing_lag1_autocorr: 0.42,
+                grid_snapped_note_ratio: 0.05,
+            },
+            recorded_energy_ratio: 0.25,
+            freeze_energy_ratio: 0.10,
+            imported_energy_ratio: 0.05,
+            valid_bwf_recorded_count: 1,
+            take_lanes_total_count: 2,
+            long_samples_over_8s_count: 1,
+            preexisting_c2pa_generative_detected: false,
+            backup_min_pointee_continuity: Some(0.85),
+            stem_split_forensics: Some(StemSplitForensics {
+                stem_count_evaluated: 2,
+                linear_sum_residual_db: -8.5,
+                mean_cross_stem_bleed: 0.12,
+                stem_split_suspicion_score: 0.05,
+            }),
+            backup_max_single_step_note_surge_ratio: Some(0.28),
+        }
+    }
+
     fn sample_digest() -> ForensicDigest {
         let b3 = Blake3Hex::from_bytes([0xab; 32]);
         let s256 = Sha256Hex::from_bytes([0xcd; 32]);
@@ -433,6 +482,12 @@ mod tests {
                 class_b_count: 1,
                 class_c_count: 0,
                 class_b_salted_hashes: vec![b3.clone()],
+                class_b_comp_count: 0,
+                class_b_comp_salted_hashes: vec![],
+                historical_class_b_count: 0,
+                historical_class_b_comp_count: 0,
+                historical_class_c_count: 0,
+                class_b_comp_track_ratio_bp: 0,
             },
             unclassified_plugin_uids: vec![],
             r_global_correlation: 0.94,
@@ -442,50 +497,7 @@ mod tests {
                 band3_high_4000_16000hz: 0.89,
                 optimal_lag_seconds: 0.25,
             },
-            structural_indicators: StructuralIndicators {
-                topology_valid: true,
-                topology_anomaly_count: 0,
-                next_pointee_id: 4096,
-                backup_snapshot_count: 4,
-                backup_distinct_timestamps_count: 4,
-                backup_non_monotonic_steps: 2,
-                backup_span_seconds: 7200,
-                active_midi_tracks: 3,
-                active_audio_tracks: 2,
-                active_return_tracks: 1,
-                active_group_tracks: 1,
-                total_automation_envelopes: 14,
-                total_automation_points: 220,
-                midi_biometrics: MidiBiometricsAggregate {
-                    total_enabled_notes: 480,
-                    disabled_notes_count: 12,
-                    out_of_loop_residual_notes_count: 8,
-                    mpe_expression_events_count: 32,
-                    velocity_mean: 88.4,
-                    velocity_std_dev: 14.2,
-                    off_velocity_mean: 64.0,
-                    off_velocity_std_dev: 9.1,
-                    velocity_deviation_mean: 4.5,
-                    velocity_deviation_nonzero_ratio: 0.42,
-                    unique_velocity_levels: 41,
-                    micro_timing_std_beats: 0.015,
-                    micro_timing_lag1_autocorr: 0.42,
-                },
-                recorded_energy_ratio: 0.25,
-                freeze_energy_ratio: 0.10,
-                imported_energy_ratio: 0.05,
-                valid_bwf_recorded_count: 1,
-                take_lanes_total_count: 2,
-                long_samples_over_8s_count: 1,
-                preexisting_c2pa_generative_detected: false,
-                backup_min_pointee_continuity: Some(0.85),
-                stem_split_forensics: Some(StemSplitForensics {
-                    stem_count_evaluated: 2,
-                    linear_sum_residual_db: -8.5,
-                    mean_cross_stem_bleed: 0.12,
-                    stem_split_suspicion_score: 0.05,
-                }),
-            },
+            structural_indicators: sample_structural_indicators(),
             master_spectral_telemetry: sample_telemetry(),
             long_sample_telemetries: vec![LongSampleSpectralEntry {
                 sample_id_blake3: b3,
@@ -620,6 +632,7 @@ mod tests {
                 engine_logic_sha256: Sha256Hex::from_bytes([0x22; 32]),
                 registry_version: "2026.11.01".to_owned(),
                 status_reason_code: "OK".to_owned(),
+                craft_designation: Some(CraftDesignation::PureHumanCraft),
             },
         );
         let index = StaticRevocationIndex {
@@ -720,6 +733,7 @@ mod tests {
                 unclassified_plugin_count: 1,
                 authority_key_id: "root-2026".to_owned(),
                 perceptual_fingerprint: None,
+                craft_designation: Some(CraftDesignation::HumanWithTechAssist),
             },
             authority_public_key: Ed25519PublicKeyHex::from_bytes([0x06; 32]),
             ed25519_signature: Ed25519SignatureHex::from_bytes([0x07; 64]),
@@ -748,6 +762,7 @@ mod tests {
             unique_velocity_levels: 19,
             micro_timing_std_beats: 0.01,
             micro_timing_lag1_autocorr: 0.25,
+            grid_snapped_note_ratio: 0.10,
         }
     }
 
@@ -867,6 +882,7 @@ mod tests {
                 velocity: 100.0,
                 track_volume_linear: 0.85,
             }],
+            historical_and_aux_plugin_uids: vec![],
         }
     }
 
@@ -908,5 +924,61 @@ mod tests {
         stem.validate().expect("valid stem forensics");
         stem.stem_split_suspicion_score = f64::NAN;
         assert!(stem.validate().is_err());
+    }
+
+    #[test]
+    fn class_b_comp_craft_designation_and_v1_backward_compat_roundtrip() {
+        let salt = [0x3bu8; 32];
+        let uid_comp = "vst2:53636c32";
+        let h_comp = compute_salted_plugin_hash(&salt, uid_comp);
+        let payload = PluginsRegistryPayload {
+            schema_version: FORENSIC_SCHEMA_VERSION.to_owned(),
+            registry_version: "2026.12.13-v5".to_owned(),
+            published_at_utc: 1_796_800_000,
+            salt_hex: hex::encode(salt),
+            authority_key_id: "root-2026".to_owned(),
+            entries: vec![SaltedRegistryEntry {
+                salted_uid_blake3: h_comp,
+                class: PluginClass::ClassBComp,
+            }],
+        };
+        assert_eq!(
+            payload.lookup_canonical_uid(uid_comp).expect("lookup"),
+            Some(PluginClass::ClassBComp)
+        );
+        assert_eq!(
+            serde_json::to_string(&PluginClass::ClassBComp).expect("ser"),
+            "\"CLASS_B_COMP\""
+        );
+        assert_eq!(
+            serde_json::to_string(&CraftDesignation::CoAssistedComposition).expect("ser"),
+            "\"CO_ASSISTED_COMPOSITION\""
+        );
+
+        // Legacy v1 CertificatePayload JSON (no `craft_designation`) must deserialize identically
+        // and omit `craft_designation` when re-serialized so Ed25519 signing bytes stay unchanged.
+        let legacy_cert_json = r#"{
+          "schema_version": "1.0.0",
+          "certificate_id": "VDAW-2245EFC5762EE599",
+          "pcm_audio_blake3": "1976d4ed6a12d88ae86589b08eb75101d43c493e2e2b1ec5d17cf484c6c09cb2",
+          "als_project_tree_blake3": "9de78ff08c54fee2c7430828e4af62f7bcc5c25b610094ea67f9fbc851ec09c6",
+          "digest_canonical_blake3": "2245efc5762ee5999ccb4326b44c1a31709c3cb992f323336acff7c6f89ba65a",
+          "issued_at_utc": 1796242331,
+          "status": "VALID",
+          "tier": "BRONZE",
+          "scoring_profile": "hardware_or_frozen",
+          "score_total": 68,
+          "registry_version": "2026.12.02-v2",
+          "extractor_version_sha256": "a522b957eab285c80299d067ab7272c7f2001ecd5e6ed48f9fda386b4968a00b",
+          "engine_logic_sha256": "bb0004fbcde864cc9e0db1579c8ef9721e327908d8a8b915893a6a89d8d07607",
+          "has_class_b_assist_mention": false,
+          "unclassified_plugin_count": 0,
+          "authority_key_id": "veridaw-demo-showcase-v1"
+        }"#;
+        let legacy_payload: CertificatePayload =
+            serde_json::from_str(legacy_cert_json).expect("legacy v1 cert deserialize");
+        assert_eq!(legacy_payload.craft_designation, None);
+        let reserialized = to_canonical_json_string(&legacy_payload).expect("re-serialize");
+        assert!(!reserialized.contains("craft_designation"));
     }
 }

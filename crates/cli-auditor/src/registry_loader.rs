@@ -7,10 +7,10 @@ use fips205::slh_dsa_sha2_128s::PublicKey as SlhPublicKey;
 use fips205::traits::{SerDes as _, Verifier as _};
 use forensic_types::{
     ActivePluginSignature, Blake3Hex, Ed25519PublicKeyHex, Ed25519SignatureHex,
-    PQ_ALGORITHM_SLH_DSA_SHA2_128S, PQ_CTX_CERTIFICATE_V1, PQ_CTX_REGISTRY_V1,
+    NormalizedSession, PQ_ALGORITHM_SLH_DSA_SHA2_128S, PQ_CTX_CERTIFICATE_V1, PQ_CTX_REGISTRY_V1,
     PQ_CTX_REVOCATION_INDEX_V1, PluginClass, PluginClassificationSummary, SignedCertificateRecord,
     SignedPluginsRegistry, SlhDsaPublicKeyHex, SlhDsaSignatureHex, StaticRevocationIndex,
-    compute_salted_plugin_hash,
+    TrackKind, compute_salted_plugin_hash,
 };
 
 use crate::atomic_io::read_file_bytes;
@@ -221,6 +221,86 @@ pub fn verify_revocation_index(
     )
 }
 
+/// Classifies active, auxiliary, and backup-historical session plugins offline against a verified
+/// salted [`SignedPluginsRegistry`].
+pub fn classify_session_plugins(
+    session: &NormalizedSession,
+    registry: &SignedPluginsRegistry,
+) -> Result<(PluginClassificationSummary, Vec<String>), AuditorError> {
+    let salt = registry.payload.salt_bytes()?;
+    let mut count_a = 0_u32;
+    let mut count_b = 0_u32;
+    let mut count_b_comp = 0_u32;
+    let mut count_c = 0_u32;
+    let mut class_b_hashes = BTreeSet::<Blake3Hex>::new();
+    let mut class_b_comp_hashes = BTreeSet::<Blake3Hex>::new();
+    let mut comp_tracks = BTreeSet::<u32>::new();
+    let mut unclassified = BTreeSet::<String>::new();
+
+    for sig in &session.active_plugins {
+        match registry.payload.lookup_canonical_uid(&sig.canonical_uid)? {
+            Some(PluginClass::ClassA) => count_a = count_a.saturating_add(1),
+            Some(PluginClass::ClassB) => {
+                count_b = count_b.saturating_add(1);
+                class_b_hashes.insert(compute_salted_plugin_hash(&salt, &sig.canonical_uid));
+            }
+            Some(PluginClass::ClassBComp) => {
+                count_b_comp = count_b_comp.saturating_add(1);
+                comp_tracks.insert(sig.track_index);
+                class_b_comp_hashes.insert(compute_salted_plugin_hash(&salt, &sig.canonical_uid));
+            }
+            Some(PluginClass::ClassC) => count_c = count_c.saturating_add(1),
+            None => {
+                unclassified.insert(sig.canonical_uid.clone());
+            }
+        }
+    }
+
+    let mut hist_b = 0_u32;
+    let mut hist_b_comp = 0_u32;
+    let mut hist_c = 0_u32;
+    for uid in &session.historical_and_aux_plugin_uids {
+        match registry.payload.lookup_canonical_uid(uid)? {
+            Some(PluginClass::ClassB) => hist_b = hist_b.saturating_add(1),
+            Some(PluginClass::ClassBComp) => hist_b_comp = hist_b_comp.saturating_add(1),
+            Some(PluginClass::ClassC) => hist_c = hist_c.saturating_add(1),
+            Some(PluginClass::ClassA) | None => {}
+        }
+    }
+
+    let active_midi_count = session
+        .active_tracks
+        .iter()
+        .filter(|t| {
+            t.kind == TrackKind::Midi
+                && t.speaker_enabled
+                && t.routed_to_main_bus
+                && t.volume_linear > 0.0
+        })
+        .count();
+    let class_b_comp_track_ratio_bp = if comp_tracks.is_empty() {
+        0
+    } else {
+        let denom = active_midi_count.max(1);
+        u16::try_from((comp_tracks.len().saturating_mul(10_000) / denom).min(10_000))
+            .unwrap_or(10_000)
+    };
+
+    let summary = PluginClassificationSummary {
+        class_a_count: count_a,
+        class_b_count: count_b,
+        class_c_count: count_c,
+        class_b_salted_hashes: class_b_hashes.into_iter().collect(),
+        class_b_comp_count: count_b_comp,
+        class_b_comp_salted_hashes: class_b_comp_hashes.into_iter().collect(),
+        historical_class_b_count: hist_b,
+        historical_class_b_comp_count: hist_b_comp,
+        historical_class_c_count: hist_c,
+        class_b_comp_track_ratio_bp,
+    };
+    Ok((summary, unclassified.into_iter().collect()))
+}
+
 /// Classifies active session plugins offline against a verified salted [`SignedPluginsRegistry`].
 pub fn classify_active_plugins(
     plugins: &[ActivePluginSignature],
@@ -229,8 +309,10 @@ pub fn classify_active_plugins(
     let salt = registry.payload.salt_bytes()?;
     let mut count_a = 0_u32;
     let mut count_b = 0_u32;
+    let mut count_b_comp = 0_u32;
     let mut count_c = 0_u32;
     let mut class_b_hashes = BTreeSet::<Blake3Hex>::new();
+    let mut class_b_comp_hashes = BTreeSet::<Blake3Hex>::new();
     let mut unclassified = BTreeSet::<String>::new();
 
     for sig in plugins {
@@ -239,6 +321,10 @@ pub fn classify_active_plugins(
             Some(PluginClass::ClassB) => {
                 count_b = count_b.saturating_add(1);
                 class_b_hashes.insert(compute_salted_plugin_hash(&salt, &sig.canonical_uid));
+            }
+            Some(PluginClass::ClassBComp) => {
+                count_b_comp = count_b_comp.saturating_add(1);
+                class_b_comp_hashes.insert(compute_salted_plugin_hash(&salt, &sig.canonical_uid));
             }
             Some(PluginClass::ClassC) => count_c = count_c.saturating_add(1),
             None => {
@@ -252,6 +338,12 @@ pub fn classify_active_plugins(
         class_b_count: count_b,
         class_c_count: count_c,
         class_b_salted_hashes: class_b_hashes.into_iter().collect(),
+        class_b_comp_count: count_b_comp,
+        class_b_comp_salted_hashes: class_b_comp_hashes.into_iter().collect(),
+        historical_class_b_count: 0,
+        historical_class_b_comp_count: 0,
+        historical_class_c_count: 0,
+        class_b_comp_track_ratio_bp: 0,
     };
     Ok((summary, unclassified.into_iter().collect()))
 }

@@ -16,20 +16,23 @@ pub mod xml_parser;
 #[cfg(test)]
 mod fixtures;
 
-use backup_diff::{BackupFileInput, compute_backup_chronology};
+use backup_diff::{BackupFileInput, compute_backup_chronology_with_plugins};
 pub use error::AbletonError;
-use forensic_types::{Blake3Hex, FORENSIC_SCHEMA_VERSION, HostDawKind, NormalizedSession};
+use forensic_types::{
+    Blake3Hex, FORENSIC_SCHEMA_VERSION, HostDawKind, LocalMidiActivityEvent,
+    MidiBiometricsAggregate, NormalizedSession,
+};
 pub use gzip_guard::MAX_ALS_DECOMPRESSED_BYTES;
 use midi_biometrics::MidiBiometricsAccumulator;
 pub use plugin_extract::LocalTrackDiagnostic;
 use plugin_extract::{
     build_local_track_diagnostics, build_track_summaries, evaluate_track_activity,
-    extract_active_plugins, sanitize_relative_path,
+    extract_plugins_with_midi_aux, sanitize_relative_path,
 };
 use sample_extract::finalize_sample_provenances_and_externals;
 pub use sample_extract::{ExternalSampleRef, LocalSampleAsset};
 use std::collections::{BTreeMap, BTreeSet};
-use xml_parser::parse_als_stream_with_limit;
+use xml_parser::{ParsedAlsDocument, parse_als_stream_with_limit};
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
@@ -229,23 +232,10 @@ fn parse_midi_in_source_track_id(target: &str) -> Option<u64> {
 }
 
 /// Parses a complete Ableton Live project with local asset mappings and an explicit decompressed limit.
-pub fn parse_project_local_with_limit<S: ProjectSource>(
-    main_als_bytes: &[u8],
-    main_timestamp_utc: i64,
-    backups: &[BackupFileInput],
-    source: &S,
-    decompressed_limit_bytes: u64,
-) -> Result<LocalParsedProject, AbletonError> {
-    let parsed =
-        parse_als_stream_with_limit(main_als_bytes, main_timestamp_utc, decompressed_limit_bytes)?;
-
-    let project_tree_blake3 =
-        compute_project_tree_blake3(&parsed.main_snapshot.snapshot_blake3, backups);
-    let backup_chronology = compute_backup_chronology(backups, parsed.main_snapshot)?;
-
-    let active_flags = evaluate_track_activity(&parsed.tracks);
-    let active_tracks = build_track_summaries(&parsed.tracks, &active_flags);
-
+fn collect_midi_biometrics_and_activity(
+    parsed: &ParsedAlsDocument,
+    active_flags: &[bool],
+) -> (MidiBiometricsAggregate, Vec<LocalMidiActivityEvent>) {
     let fed_midi_source_ids: BTreeSet<u64> = parsed
         .tracks
         .iter()
@@ -281,11 +271,46 @@ pub fn parse_project_local_with_limit<S: ProjectSource>(
             bio.record_mpe_events(mpe_count);
         }
     }
-    let (midi_biometrics, local_midi_activity) = bio.finalize();
+    bio.finalize()
+}
 
-    let active_plugins = extract_active_plugins(&parsed.tracks, &active_flags, |rel| {
-        source.read_relative(rel)
-    })?;
+pub fn parse_project_local_with_limit<S: ProjectSource>(
+    main_als_bytes: &[u8],
+    main_timestamp_utc: i64,
+    backups: &[BackupFileInput],
+    source: &S,
+    decompressed_limit_bytes: u64,
+) -> Result<LocalParsedProject, AbletonError> {
+    let parsed =
+        parse_als_stream_with_limit(main_als_bytes, main_timestamp_utc, decompressed_limit_bytes)?;
+
+    let project_tree_blake3 =
+        compute_project_tree_blake3(&parsed.main_snapshot.snapshot_blake3, backups);
+    let active_flags = evaluate_track_activity(&parsed.tracks);
+    let active_tracks = build_track_summaries(&parsed.tracks, &active_flags);
+    let (midi_biometrics, local_midi_activity) =
+        collect_midi_biometrics_and_activity(&parsed, &active_flags);
+
+    let (backup_chronology, backup_plugin_uids) =
+        compute_backup_chronology_with_plugins(backups, parsed.main_snapshot, |rel| {
+            source.read_relative(rel)
+        })?;
+
+    let (active_plugins, aux_plugin_uids) =
+        extract_plugins_with_midi_aux(&parsed.tracks, &active_flags, |rel| {
+            source.read_relative(rel)
+        })?;
+    let active_uid_set: BTreeSet<&str> = active_plugins
+        .iter()
+        .map(|p| p.canonical_uid.as_str())
+        .collect();
+    let historical_and_aux_plugin_uids: Vec<String> = aux_plugin_uids
+        .into_iter()
+        .chain(backup_plugin_uids)
+        .filter(|uid| !active_uid_set.contains(uid.as_str()))
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .collect();
 
     let track_has_take_lanes: Vec<bool> = parsed
         .tracks
@@ -322,6 +347,7 @@ pub fn parse_project_local_with_limit<S: ProjectSource>(
         sample_provenances,
         tempo_automation: parsed.tempo_automation,
         local_midi_activity,
+        historical_and_aux_plugin_uids,
     };
     session.validate()?;
     Ok(LocalParsedProject {

@@ -1203,3 +1203,127 @@ fn internal_sequencer_unfrozen_track_flagged_in_local_diagnostics_without_leakin
     assert!(!session_json.contains("Nepheton"));
     assert!(!session_json.contains("22-Nepheton"));
 }
+
+const ANTI_CHEAT_MAIN_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Ableton MajorVersion="5" MinorVersion="12.1_12100" SchemaChangeCount="5" Creator="Ableton Live 12.1">
+  <LiveSet>
+    <NextPointeeId Value="500"/>
+    <Tracks>
+      <MidiTrack Id="1">
+        <TrackGroupId Value="-1"/>
+        <DeviceChain>
+          <MidiInputRouting><Target Value="MidiIn/Track.2"/></MidiInputRouting>
+          <AudioOutputRouting><Target Value="AudioOut/Main"/></AudioOutputRouting>
+          <Mixer><Speaker><Manual Value="true"/></Speaker><Volume><Manual Value="0.85"/></Volume></Mixer>
+          <MainSequencer><ClipTimeable><ArrangerAutomation><Events>
+            <MidiClip Id="10" Time="0"><CurrentStart Value="0"/><CurrentEnd Value="8"/>
+              <Notes><KeyTracks><KeyTrack><MidiKey Value="60"/><Notes>
+                <MidiNoteEvent Time="0.0" Duration="0.5" Velocity="90" OffVelocity="64" VelocityDeviation="0" IsEnabled="true"/>
+                <MidiNoteEvent Time="0.5" Duration="0.5" Velocity="92" OffVelocity="64" VelocityDeviation="0" IsEnabled="true"/>
+                <MidiNoteEvent Time="1.03" Duration="0.5" Velocity="88" OffVelocity="64" VelocityDeviation="0" IsEnabled="true"/>
+                <MidiNoteEvent Time="1.5" Duration="0.5" Velocity="95" OffVelocity="64" VelocityDeviation="0" IsEnabled="true"/>
+              </Notes></KeyTrack></KeyTracks></Notes>
+            </MidiClip>
+          </Events></ArrangerAutomation></ClipTimeable></MainSequencer>
+          <DeviceChain><Devices>
+            <Operator><On><Manual Value="true"/></On><Pointee Id="10"/></Operator>
+          </Devices></DeviceChain>
+        </DeviceChain>
+      </MidiTrack>
+      <MidiTrack Id="2">
+        <TrackGroupId Value="-1"/>
+        <DeviceChain>
+          <AudioOutputRouting><Target Value="AudioOut/None"/></AudioOutputRouting>
+          <MidiOutputRouting><Target Value="MidiOut/Track.1"/></MidiOutputRouting>
+          <Mixer><Speaker><Manual Value="false"/></Speaker><Volume><Manual Value="0.0"/></Volume></Mixer>
+          <DeviceChain><Devices>
+            <PluginDevice>
+              <On><Manual Value="true"/></On>
+              <PluginDesc><VstPluginInfo><UniqueId Value="1399024690"/></VstPluginInfo></PluginDesc>
+            </PluginDevice>
+          </Devices></DeviceChain>
+        </DeviceChain>
+      </MidiTrack>
+      <MidiTrack Id="3">
+        <TrackGroupId Value="-1"/>
+        <DeviceChain>
+          <AudioOutputRouting><Target Value="AudioOut/None"/></AudioOutputRouting>
+          <Mixer><Speaker><Manual Value="false"/></Speaker><Volume><Manual Value="0.0"/></Volume></Mixer>
+          <DeviceChain><Devices>
+            <PluginDevice>
+              <On><Manual Value="false"/></On>
+              <PluginDesc><VstPluginInfo><UniqueId Value="1131702389"/></VstPluginInfo></PluginDesc>
+            </PluginDevice>
+          </Devices></DeviceChain>
+        </DeviceChain>
+      </MidiTrack>
+    </Tracks>
+    <MainTrack><DeviceChain><Mixer><Speaker><Manual Value="true"/></Speaker><Volume><Manual Value="1.0"/><Tempo><Manual Value="120.0"/></Tempo></Volume></Mixer></DeviceChain></MainTrack>
+  </LiveSet>
+</Ableton>"#;
+
+const ANTI_CHEAT_BACKUP_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Ableton MajorVersion="5" MinorVersion="12.1_12100" SchemaChangeCount="2" Creator="Ableton Live 12.1">
+  <LiveSet>
+    <NextPointeeId Value="400"/>
+    <Tracks>
+      <MidiTrack Id="9">
+        <DeviceChain><Devices>
+          <PluginDevice>
+            <On><Manual Value="true"/></On>
+            <PluginDesc><VstPluginInfo><UniqueId Value="1095321422"/></VstPluginInfo></PluginDesc>
+          </PluginDevice>
+        </Devices></DeviceChain>
+      </MidiTrack>
+    </Tracks>
+  </LiveSet>
+</Ableton>"#;
+
+#[test]
+fn anti_cheat_captures_midi_feeder_aux_muted_and_backup_deleted_plugins_and_grid_ratio() {
+    // Track 1: Active synth track pulling MIDI from Track 2 (MidiIn/Track.2).
+    // Track 2: Muted/unrouted MIDI feeder hosting Scaler 2 (vst2:53636c32 -> 1399024690).
+    // Track 3: Muted unrouted MIDI track hosting Cthulhu (vst2:43746875 -> 1131702389).
+    // Backup snapshot: previously contained an autonomous AI plugin (vst2:4149474e -> 1095321422) deleted from main.
+    let backups = vec![BackupFileInput {
+        relative_path: "Backup/Proj [2026-12-13 100000].als".to_owned(),
+        bytes: gzip_compress(ANTI_CHEAT_BACKUP_XML),
+        fallback_mtime_utc: Some(1_796_800_000),
+    }];
+    let source = InMemoryProjectSource::new();
+    let session = parse_project(&gzip_compress(ANTI_CHEAT_MAIN_XML), 1_796_803_600, &backups, &source)
+        .expect("parse anti-cheat project");
+
+    let active_uids: Vec<&str> = session
+        .active_plugins
+        .iter()
+        .map(|p| p.canonical_uid.as_str())
+        .collect();
+    assert!(active_uids.contains(&"ableton-native:Operator"));
+    assert!(
+        active_uids.contains(&"vst2:53636c32"),
+        "MIDI feeder plugin must be promoted into active_plugins: {active_uids:?}"
+    );
+
+    assert!(
+        session
+            .historical_and_aux_plugin_uids
+            .contains(&"vst2:43746875".to_owned()),
+        "muted/unrouted MIDI track plugin must be captured in historical_and_aux_plugin_uids: {:?}",
+        session.historical_and_aux_plugin_uids
+    );
+    assert!(
+        session
+            .historical_and_aux_plugin_uids
+            .contains(&"vst2:4149474e".to_owned()),
+        "deleted backup plugin must be captured in historical_and_aux_plugin_uids: {:?}",
+        session.historical_and_aux_plugin_uids
+    );
+
+    // 3 out of 4 notes (0.0, 0.5, 1.5) are snapped to the 1/16th grid; 1.03 is off-grid.
+    assert!(
+        (session.midi_biometrics.grid_snapped_note_ratio - 0.75).abs() < 1e-6,
+        "expected grid_snapped_note_ratio == 0.75, got {}",
+        session.midi_biometrics.grid_snapped_note_ratio
+    );
+}

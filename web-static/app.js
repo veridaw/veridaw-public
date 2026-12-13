@@ -8,10 +8,10 @@ import init, {
   verify_certificate_json,
   verify_registry_bytes,
   verify_status_index_json,
-} from "./pkg/wasm_verifier.js?v=20261211a";
-import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261209h";
+} from "./pkg/wasm_verifier.js?v=20261213a";
+import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261213a";
 
-const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261211a", import.meta.url);
+const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261213a", import.meta.url);
 
 const DEMO_SHOWCASE_KEY_ID = "veridaw-demo-showcase-v1";
 const DEMO_SHOWCASE_PUBLIC_KEY =
@@ -262,6 +262,48 @@ function addMetric(grid, label, value) {
   grid.appendChild(box);
 }
 
+function resolveCraftDesignation(cp) {
+  if (!cp) return null;
+  const raw = String(cp.craft_designation || "").trim().toUpperCase();
+  if (raw === "PURE_HUMAN_CRAFT" || raw === "PUREHUMANCRAFT") return "PURE_HUMAN_CRAFT";
+  if (raw === "HUMAN_WITH_TECH_ASSIST" || raw === "HUMANWITHTECHASSIST") return "HUMAN_WITH_TECH_ASSIST";
+  if (raw === "CO_ASSISTED_COMPOSITION" || raw === "COASSISTEDCOMPOSITION") return "CO_ASSISTED_COMPOSITION";
+  if (raw === "AUTONOMOUS_AI_REJECTED" || raw === "AUTONOMOUSAIREJECTED") return "AUTONOMOUS_AI_REJECTED";
+  const tierUp = String(cp.tier || "").trim().toUpperCase();
+  if (tierUp === "VETO" || tierUp === "REJECTED") return "AUTONOMOUS_AI_REJECTED";
+  return cp.has_class_b_assist_mention ? "HUMAN_WITH_TECH_ASSIST" : "PURE_HUMAN_CRAFT";
+}
+
+function formatCraftLabel(designation) {
+  switch (designation) {
+    case "PURE_HUMAN_CRAFT":
+      return t("craftPureHuman");
+    case "HUMAN_WITH_TECH_ASSIST":
+      return t("craftTechAssist");
+    case "CO_ASSISTED_COMPOSITION":
+      return t("craftCoAssisted");
+    case "AUTONOMOUS_AI_REJECTED":
+      return t("craftAiRejected");
+    default:
+      return "—";
+  }
+}
+
+function formatCraftShort(designation) {
+  switch (designation) {
+    case "PURE_HUMAN_CRAFT":
+      return t("craftBadgePure");
+    case "HUMAN_WITH_TECH_ASSIST":
+      return t("craftBadgeTech");
+    case "CO_ASSISTED_COMPOSITION":
+      return t("craftBadgeCo");
+    case "AUTONOMOUS_AI_REJECTED":
+      return t("craftBadgeAi");
+    default:
+      return "";
+  }
+}
+
 function renderResult(mode, fileName, payload) {
   state.lastAction = { mode, name: fileName, payload };
   const card = el.resultCard();
@@ -303,14 +345,17 @@ function renderResult(mode, fileName, payload) {
   const effectiveStatus = payload.effective_status || (isOk ? t("unindexed") : "ERROR");
   const badgeTone = statusTone(payload.effective_status, isOk);
   const tierNorm = String(payload.certificate?.payload?.tier || "").trim().toUpperCase();
+  const craftCode = resolveCraftDesignation(payload.certificate?.payload);
+  const craftShort = isOk ? formatCraftShort(craftCode) : "";
+  const craftSuffix = craftShort ? ` · ${craftShort}` : "";
   el.resultModeLabel().textContent = payload.verification_mode || mode;
   el.statusBadge().textContent =
     mode === "demo" && isOk
-      ? "DEMO · Ed25519 VERIFIED"
+      ? `DEMO · Ed25519 VERIFIED${craftSuffix}`
       : payload.pq_verified && isOk
-        ? `${tierNorm ? `${tierNorm} · ` : ""}${effectiveStatus} · PQ`
+        ? `${tierNorm ? `${tierNorm} · ` : ""}${effectiveStatus} · PQ${craftSuffix}`
         : tierNorm && isOk
-          ? `${tierNorm} · ${effectiveStatus}`
+          ? `${tierNorm} · ${effectiveStatus}${craftSuffix}`
           : effectiveStatus;
   el.statusBadge().setAttribute("data-tone", badgeTone);
   if (isOk && (tierNorm === "GOLD" || tierNorm === "SILVER" || tierNorm === "BRONZE")) {
@@ -339,6 +384,7 @@ function renderResult(mode, fileName, payload) {
   if (payload.certificate?.payload) {
     const cp = payload.certificate.payload;
     addMetric(grid, t("lblTierScore"), `${formatTierLabel(cp.tier)} (${cp.score_total}/100)`);
+    addMetric(grid, t("lblCraftDesignation"), formatCraftLabel(resolveCraftDesignation(cp)));
   }
   addMetric(
     grid,
@@ -654,9 +700,20 @@ function renderStudioAuditResult(rep) {
     return;
   }
   const s = rep.summary;
-  badge.textContent = s.class_c_count > 0 ? "VETO" : "DIGEST READY";
-  badge.setAttribute("data-tone", s.class_c_count > 0 ? "danger" : "valid");
+  const histC = Number(s.historical_class_c_count ?? 0);
+  const compCount = Number(s.class_b_comp_count ?? 0);
+  const histComp = Number(s.historical_class_b_comp_count ?? 0);
+  const craftPred = resolveCraftDesignation({
+    craft_designation: s.predicted_craft_designation,
+    has_class_b_assist_mention: s.class_b_count > 0,
+  });
+  const hasVetoAlert = s.class_c_count > 0 || histC > 0 || craftPred === "AUTONOMOUS_AI_REJECTED";
+  badge.textContent = hasVetoAlert
+    ? `VETO · ${formatCraftShort(craftPred)}`
+    : `DIGEST READY · ${formatCraftShort(craftPred)}`;
+  badge.setAttribute("data-tone", hasVetoAlert ? "danger" : compCount > 0 ? "warn" : "valid");
   el.studioResultHeadline().textContent = t("studioAuditDone");
+  addMetric(grid, t("studioCraftLbl"), formatCraftLabel(craftPred));
   addMetric(grid, t("studioRGlobalLbl"), `${Math.round(Number(s.r_global_correlation) * 100)} % (${Number(s.r_global_correlation).toFixed(3)})`);
   addMetric(grid, t("studioBackupsLbl"), `${s.backup_snapshot_count ?? 0}`);
   addMetric(
@@ -674,6 +731,18 @@ function renderStudioAuditResult(rep) {
     t("studioPluginsLbl"),
     `${s.active_plugins_evaluated - (s.unclassified_plugin_count ?? 0)} / ${s.active_plugins_evaluated}`,
   );
+  addMetric(
+    grid,
+    t("studioCompAssistLbl"),
+    compCount > 0 ? `${compCount} (${Math.round(Number(s.class_b_comp_track_ratio_bp ?? 0) / 100)}%)` : "0",
+  );
+  if (histC > 0 || histComp > 0) {
+    addMetric(
+      grid,
+      t("studioHistAlertLbl"),
+      `${histC} ClassC / ${histComp} ClassBComp`,
+    );
+  }
   addMetric(grid, t("lblPcmHash"), s.pcm_audio_blake3);
   if (s.reproducible_core_blake3) {
     addMetric(grid, t("studioReproHashLbl"), s.reproducible_core_blake3);

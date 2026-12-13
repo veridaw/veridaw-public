@@ -76,6 +76,7 @@ pub struct MidiBiometricsAccumulator {
     nonzero_velocity_dev_count: u64,
     unique_velocities: HashSet<u32>,
     micro_timing_stats: OnlineStats,
+    grid_snapped_notes_count: u64,
     timed_offsets: Vec<(f64, f64)>,
     local_events: Vec<LocalMidiActivityEvent>,
 }
@@ -126,6 +127,9 @@ impl MidiBiometricsAccumulator {
         let grid_step = 0.25_f64;
         let nearest = (note.note_time_beat / grid_step).round() * grid_step;
         let signed_offset = note.note_time_beat - nearest;
+        if signed_offset.abs() <= 1e-4 {
+            self.grid_snapped_notes_count = self.grid_snapped_notes_count.saturating_add(1);
+        }
         self.micro_timing_stats.push(signed_offset.abs());
 
         let abs_start =
@@ -194,6 +198,11 @@ impl MidiBiometricsAccumulator {
         let unique_levels = u32::try_from(self.unique_velocities.len()).unwrap_or(u32::MAX);
         self.timed_offsets.sort_by(|a, b| a.0.total_cmp(&b.0));
         let micro_timing_lag1_autocorr = compute_lag1_autocorrelation(&self.timed_offsets);
+        let grid_snapped_note_ratio = if self.total_enabled_notes == 0 {
+            0.0
+        } else {
+            u64_to_f64(self.grid_snapped_notes_count) / u64_to_f64(self.total_enabled_notes)
+        };
 
         let aggregate = MidiBiometricsAggregate {
             total_enabled_notes: self.total_enabled_notes,
@@ -209,6 +218,7 @@ impl MidiBiometricsAccumulator {
             unique_velocity_levels: unique_levels,
             micro_timing_std_beats: self.micro_timing_stats.std_dev(),
             micro_timing_lag1_autocorr,
+            grid_snapped_note_ratio,
         };
         (aggregate, self.local_events)
     }

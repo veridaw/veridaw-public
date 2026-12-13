@@ -24,7 +24,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::atomic_io::read_file_bytes;
 use crate::error::AuditorError;
-use crate::registry_loader::{classify_active_plugins, load_and_verify_registry};
+use crate::registry_loader::{classify_session_plugins, load_and_verify_registry};
 
 const MAX_EXTERNAL_SAMPLE_BYTES: u64 = 536_870_912;
 
@@ -397,7 +397,7 @@ pub fn audit_ableton_project(
     let registry =
         load_and_verify_registry(&req.registry_path, req.expected_authority_pubkey.as_ref())?;
     let (plugin_classification, unclassified_plugin_uids) =
-        classify_active_plugins(&session.active_plugins, &registry)?;
+        classify_session_plugins(&session, &registry)?;
 
     let master_bytes = read_file_bytes(&req.master_audio)?;
     let master_decoded = decode_audio_bytes(&master_bytes, AudioContainerHint::Auto)?;
@@ -893,6 +893,27 @@ fn compute_alignment(
     Ok((r_global, bands, stem_split_forensics))
 }
 
+fn compute_max_single_step_note_surge_ratio(
+    backup_snapshot_count: u32,
+    chronology: &[forensic_types::BackupDeltaSnapshot],
+) -> Option<f64> {
+    if backup_snapshot_count < 2 {
+        return None;
+    }
+    let final_notes = chronology.last().map_or(0, |s| s.midi_note_events_count);
+    if final_notes < 120 {
+        return None;
+    }
+    let max_delta = chronology
+        .iter()
+        .skip(1)
+        .filter_map(|s| u64::try_from(s.midi_note_events_delta).ok())
+        .max()
+        .unwrap_or(0);
+    #[allow(clippy::cast_precision_loss)]
+    Some(((max_delta as f64) / (final_notes as f64)).clamp(0.0, 1.0))
+}
+
 fn build_structural_indicators(
     session: &forensic_types::NormalizedSession,
     samples: &SampleAnalysisSummary,
@@ -933,6 +954,11 @@ fn build_structural_indicators(
     } else {
         0
     };
+
+    let backup_max_single_step_note_surge_ratio = compute_max_single_step_note_surge_ratio(
+        backup_snapshot_count,
+        &session.backup_chronology,
+    );
 
     let mut active_midi_tracks = 0_u32;
     let mut active_audio_tracks = 0_u32;
@@ -983,6 +1009,7 @@ fn build_structural_indicators(
         preexisting_c2pa_generative_detected: samples.preexisting_c2pa_generative_detected,
         backup_min_pointee_continuity,
         stem_split_forensics,
+        backup_max_single_step_note_surge_ratio,
     }
 }
 

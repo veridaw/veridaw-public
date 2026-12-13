@@ -13,9 +13,11 @@ use serde::{Deserialize, Serialize};
 pub enum PluginClass {
     /// Deterministic synthesis or legitimate DSP processing.
     ClassA,
-    /// Mixing assistance utility permitted with explicit disclosure.
+    /// Technical mixing, mastering, or automation assistance utility permitted with mention (`GOLD` eligible).
     ClassB,
-    /// Autonomous AI music generator triggering an immediate veto.
+    /// Co-composition / harmonic or MIDI idea assistance utility (`SILVER`/`BRONZE` cap, explicit mention).
+    ClassBComp,
+    /// Autonomous AI music/vocal generator triggering an immediate hard veto.
     ClassC,
 }
 

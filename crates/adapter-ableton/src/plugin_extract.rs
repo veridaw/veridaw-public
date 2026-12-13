@@ -90,6 +90,20 @@ pub fn is_known_ableton_native_device(tag: &str) -> bool {
             | "Collision"
             | "OriginalSimpler"
             | "MultiSampler"
+            | "Arpeggiator"
+            | "Chord"
+            | "Scale"
+            | "NoteLength"
+            | "Pitch"
+            | "Random"
+            | "Velocity"
+            | "MidiArpeggiator"
+            | "MidiChord"
+            | "MidiScale"
+            | "MidiRandom"
+            | "MidiVelocity"
+            | "MidiNoteLength"
+            | "MidiPitcher"
     )
 }
 
@@ -163,6 +177,58 @@ fn routes_to_main_bus(
         return false;
     }
     false
+}
+
+fn parse_prefixed_track_id(target: &str, prefix: &str) -> Option<u64> {
+    let rest = target.strip_prefix(prefix)?;
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    if digits.is_empty() {
+        None
+    } else {
+        digits.parse::<u64>().ok()
+    }
+}
+
+/// Identifies muted/unrouted `MidiTrack` instances that feed MIDI into any active track.
+#[must_use]
+pub fn resolve_midi_feeder_flags(tracks: &[RawTrackData], active_flags: &[bool]) -> Vec<bool> {
+    let mut id_to_index = HashMap::new();
+    for (idx, tr) in tracks.iter().enumerate() {
+        if let Some(id) = tr.xml_track_id {
+            id_to_index.insert(id, idx);
+        }
+    }
+
+    let mut feeder_flags = vec![false; tracks.len()];
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (idx, tr) in tracks.iter().enumerate() {
+            if tr.kind != TrackKind::Midi
+                || active_flags.get(idx).copied().unwrap_or(false)
+                || feeder_flags[idx]
+            {
+                continue;
+            }
+            let out_feeds_target = parse_prefixed_track_id(&tr.midi_out_target, "MidiOut/Track.")
+                .and_then(|tid| id_to_index.get(&tid).copied())
+                .is_some_and(|tidx| {
+                    active_flags.get(tidx).copied().unwrap_or(false) || feeder_flags[tidx]
+                });
+            let in_pulled_by_target = tr.xml_track_id.is_some_and(|my_id| {
+                tracks.iter().enumerate().any(|(cidx, consumer)| {
+                    (active_flags.get(cidx).copied().unwrap_or(false) || feeder_flags[cidx])
+                        && parse_prefixed_track_id(&consumer.midi_in_target, "MidiIn/Track.")
+                            == Some(my_id)
+                })
+            });
+            if out_feeds_target || in_pulled_by_target {
+                feeder_flags[idx] = true;
+                changed = true;
+            }
+        }
+    }
+    feeder_flags
 }
 
 /// Evaluates track activity flags (anti-decoy filter) and resolves active group membership.
@@ -324,7 +390,7 @@ fn hash_buffer_payload(raw_buf: &str) -> Option<Blake3Hex> {
     Some(Blake3Hex::from_bytes(*blake3::hash(&decoded).as_bytes()))
 }
 
-fn format_au_component(raw: &str) -> String {
+pub(crate) fn format_au_component(raw: &str) -> String {
     let trimmed = raw.trim();
     if let Ok(val) = trimmed.parse::<i32>() {
         return format!("{:08x}", u32::from_ne_bytes(val.to_ne_bytes()));
@@ -335,7 +401,7 @@ fn format_au_component(raw: &str) -> String {
     trimmed.to_ascii_lowercase()
 }
 
-fn resolve_max_for_live_uid<F>(
+pub(crate) fn resolve_max_for_live_uid<F>(
     amxd_rel_path: Option<&str>,
     read_asset: &mut F,
 ) -> Result<(String, Option<Blake3Hex>), AbletonError>
@@ -379,6 +445,82 @@ where
     }
 }
 
+fn canonicalize_device<F>(
+    kind: &RawPluginKind,
+    track_index: u32,
+    device_slot_index: u32,
+    read_asset: &mut F,
+) -> Result<ActivePluginSignature, AbletonError>
+where
+    F: FnMut(&str) -> Result<Option<Vec<u8>>, AbletonError>,
+{
+    match kind {
+        RawPluginKind::Vst2 {
+            unique_id,
+            buffer_raw,
+        } => {
+            let uid_u32 = u32::from_ne_bytes(unique_id.to_ne_bytes());
+            Ok(ActivePluginSignature {
+                format: PluginFormat::Vst2,
+                canonical_uid: format!("vst2:{uid_u32:08x}"),
+                state_buffer_blake3: hash_buffer_payload(buffer_raw),
+                track_index,
+                device_slot_index,
+            })
+        }
+        RawPluginKind::Vst3 {
+            fields,
+            preset_buffer_raw,
+        } => {
+            let f0 = u32::from_ne_bytes(fields[0].to_ne_bytes());
+            let f1 = u32::from_ne_bytes(fields[1].to_ne_bytes());
+            let f2 = u32::from_ne_bytes(fields[2].to_ne_bytes());
+            let f3 = u32::from_ne_bytes(fields[3].to_ne_bytes());
+            Ok(ActivePluginSignature {
+                format: PluginFormat::Vst3,
+                canonical_uid: format!("vst3:{f0:08x}-{f1:08x}-{f2:08x}-{f3:08x}"),
+                state_buffer_blake3: hash_buffer_payload(preset_buffer_raw),
+                track_index,
+                device_slot_index,
+            })
+        }
+        RawPluginKind::AudioUnit {
+            manufacturer,
+            component_type,
+            component_sub_type,
+        } => Ok(ActivePluginSignature {
+            format: PluginFormat::AudioUnit,
+            canonical_uid: format!(
+                "au:{}:{}:{}",
+                format_au_component(manufacturer),
+                format_au_component(component_type),
+                format_au_component(component_sub_type)
+            ),
+            state_buffer_blake3: None,
+            track_index,
+            device_slot_index,
+        }),
+        RawPluginKind::AbletonNative { device_tag } => Ok(ActivePluginSignature {
+            format: PluginFormat::AbletonNative,
+            canonical_uid: format!("ableton-native:{device_tag}"),
+            state_buffer_blake3: None,
+            track_index,
+            device_slot_index,
+        }),
+        RawPluginKind::MaxForLive { amxd_rel_path } => {
+            let (canonical_uid, state_hash) =
+                resolve_max_for_live_uid(amxd_rel_path.as_deref(), read_asset)?;
+            Ok(ActivePluginSignature {
+                format: PluginFormat::MaxForLive,
+                canonical_uid,
+                state_buffer_blake3: state_hash,
+                track_index,
+                device_slot_index,
+            })
+        }
+    }
+}
+
 /// Extracts canonical active plugin signatures using the anti-decoy `active_flags` filter.
 pub fn extract_active_plugins<F>(
     tracks: &[RawTrackData],
@@ -398,74 +540,52 @@ where
             if !dev.is_on {
                 continue;
             }
-            let sig = match &dev.kind {
-                RawPluginKind::Vst2 {
-                    unique_id,
-                    buffer_raw,
-                } => {
-                    let uid_u32 = u32::from_ne_bytes(unique_id.to_ne_bytes());
-                    ActivePluginSignature {
-                        format: PluginFormat::Vst2,
-                        canonical_uid: format!("vst2:{uid_u32:08x}"),
-                        state_buffer_blake3: hash_buffer_payload(buffer_raw),
-                        track_index: tr.track_index,
-                        device_slot_index: slot,
-                    }
-                }
-                RawPluginKind::Vst3 {
-                    fields,
-                    preset_buffer_raw,
-                } => {
-                    let f0 = u32::from_ne_bytes(fields[0].to_ne_bytes());
-                    let f1 = u32::from_ne_bytes(fields[1].to_ne_bytes());
-                    let f2 = u32::from_ne_bytes(fields[2].to_ne_bytes());
-                    let f3 = u32::from_ne_bytes(fields[3].to_ne_bytes());
-                    ActivePluginSignature {
-                        format: PluginFormat::Vst3,
-                        canonical_uid: format!("vst3:{f0:08x}-{f1:08x}-{f2:08x}-{f3:08x}"),
-                        state_buffer_blake3: hash_buffer_payload(preset_buffer_raw),
-                        track_index: tr.track_index,
-                        device_slot_index: slot,
-                    }
-                }
-                RawPluginKind::AudioUnit {
-                    manufacturer,
-                    component_type,
-                    component_sub_type,
-                } => ActivePluginSignature {
-                    format: PluginFormat::AudioUnit,
-                    canonical_uid: format!(
-                        "au:{}:{}:{}",
-                        format_au_component(manufacturer),
-                        format_au_component(component_type),
-                        format_au_component(component_sub_type)
-                    ),
-                    state_buffer_blake3: None,
-                    track_index: tr.track_index,
-                    device_slot_index: slot,
-                },
-                RawPluginKind::AbletonNative { device_tag } => ActivePluginSignature {
-                    format: PluginFormat::AbletonNative,
-                    canonical_uid: format!("ableton-native:{device_tag}"),
-                    state_buffer_blake3: None,
-                    track_index: tr.track_index,
-                    device_slot_index: slot,
-                },
-                RawPluginKind::MaxForLive { amxd_rel_path } => {
-                    let (canonical_uid, state_hash) =
-                        resolve_max_for_live_uid(amxd_rel_path.as_deref(), &mut read_asset)?;
-                    ActivePluginSignature {
-                        format: PluginFormat::MaxForLive,
-                        canonical_uid,
-                        state_buffer_blake3: state_hash,
-                        track_index: tr.track_index,
-                        device_slot_index: slot,
-                    }
-                }
-            };
-            out.push(sig);
+            out.push(canonicalize_device(
+                &dev.kind,
+                tr.track_index,
+                slot,
+                &mut read_asset,
+            )?);
             slot = slot.saturating_add(1);
         }
     }
     Ok(out)
+}
+
+/// Extracts active plugins (including MIDI feeder tracks) and non-native UIDs on muted/auxiliary MIDI tracks.
+pub fn extract_plugins_with_midi_aux<F>(
+    tracks: &[RawTrackData],
+    active_flags: &[bool],
+    mut read_asset: F,
+) -> Result<(Vec<ActivePluginSignature>, Vec<String>), AbletonError>
+where
+    F: FnMut(&str) -> Result<Option<Vec<u8>>, AbletonError>,
+{
+    let midi_feeder_flags = resolve_midi_feeder_flags(tracks, active_flags);
+    let mut active_out = Vec::new();
+    let mut aux_uids = std::collections::BTreeSet::new();
+
+    for (idx, tr) in tracks.iter().enumerate() {
+        let is_active_or_feeder = active_flags.get(idx).copied().unwrap_or(false)
+            || midi_feeder_flags.get(idx).copied().unwrap_or(false);
+        let mut slot: u32 = 0;
+        for dev in &tr.devices {
+            if is_active_or_feeder && dev.is_on {
+                active_out.push(canonicalize_device(
+                    &dev.kind,
+                    tr.track_index,
+                    slot,
+                    &mut read_asset,
+                )?);
+                slot = slot.saturating_add(1);
+            } else if tr.kind == TrackKind::Midi
+                && !matches!(dev.kind, RawPluginKind::AbletonNative { .. })
+            {
+                let sig = canonicalize_device(&dev.kind, tr.track_index, 0, &mut read_asset)?;
+                aux_uids.insert(sig.canonical_uid);
+            }
+        }
+    }
+
+    Ok((active_out, aux_uids.into_iter().collect()))
 }

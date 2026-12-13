@@ -440,6 +440,16 @@ fn cli_and_wasm_browser_session_exact_parity_over_64_backups() {
             .abs()
             < 1e-12
     );
+    assert!(
+        (cli_ind.midi_biometrics.grid_snapped_note_ratio
+            - wasm_ind.midi_biometrics.grid_snapped_note_ratio)
+            .abs()
+            < 1e-12
+    );
+    assert_eq!(
+        cli_ind.backup_max_single_step_note_surge_ratio,
+        wasm_ind.backup_max_single_step_note_surge_ratio
+    );
     assert_eq!(
         cli_ind.backup_min_pointee_continuity,
         wasm_ind.backup_min_pointee_continuity
@@ -566,6 +576,103 @@ fn daw_reexport_dither_and_gain_perturbation_stability() {
             .master_spectral_telemetry
             .max_drop_db_500hz_around_16k
             < 28.0
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn cli_and_wasm_parity_on_aux_class_b_comp_and_backup_class_c() {
+    let root = create_temp_dir("aux_comp_backup_c");
+    let proj = create_synthetic_project(&root, 2, 48_000, 12.0);
+
+    // Inject Scaler 2 (vst2:53636c32 -> ClassBComp) on Track 1 in main .als, and
+    // an autonomous AI plugin (vst2:4149474e -> ClassC) in an extra Backup/ snapshot deleted from main.
+    let mut main_xml = build_synthetic_live12_xml(48, 100);
+    main_xml = main_xml.replace(
+        r#"<Drift><On><Manual Value="true"/></On><Pointee Id="100"/></Drift>"#,
+        r#"<Drift><On><Manual Value="true"/></On><Pointee Id="100"/></Drift><PluginDevice><On><Manual Value="true"/></On><PluginDesc><VstPluginInfo><UniqueId Value="1399024690"/></VstPluginInfo></PluginDesc></PluginDevice>"#,
+    );
+    let main_als = gzip_compress(&main_xml);
+    let main_als_path = root.join("Session.als");
+    fs::write(&main_als_path, &main_als).expect("overwrite Session.als");
+    #[allow(clippy::cast_precision_loss)]
+    let main_mtime_sec = fs::metadata(&main_als_path)
+        .expect("meta")
+        .modified()
+        .expect("modified")
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("epoch")
+        .as_secs() as f64;
+
+    let mut backup_c_xml = build_synthetic_live12_xml(24, 100);
+    backup_c_xml = backup_c_xml.replace(
+        r#"<Drift><On><Manual Value="true"/></On><Pointee Id="100"/></Drift>"#,
+        r#"<Drift><On><Manual Value="true"/></On><Pointee Id="100"/></Drift><PluginDevice><On><Manual Value="true"/></On><PluginDesc><VstPluginInfo><UniqueId Value="1095321422"/></VstPluginInfo></PluginDesc></PluginDevice>"#,
+    );
+    let backup_c_rel = "Backup/Session [2026-12-03 120000].als".to_owned();
+    let backup_c_bytes = gzip_compress(&backup_c_xml);
+    fs::write(root.join(&backup_c_rel), &backup_c_bytes).expect("write backup c");
+
+    let registry_path = public_workspace_root()
+        .join("data")
+        .join("plugins_registry.bin");
+    let registry_bytes = fs::read(&registry_path).expect("read registry bin");
+
+    let cli_out = audit_ableton_project(&AuditProjectRequest {
+        project_dir: root.clone(),
+        als_file: None,
+        master_audio: proj.master_path,
+        registry_path,
+        expected_authority_pubkey: Some(pinned_authority_pubkey().expect("pinned pk")),
+        audit_timestamp_utc: 1_796_800_000,
+        resolve_external_samples: false,
+    })
+    .expect("cli audit");
+
+    let mut session = BrowserProjectSession::new();
+    let _ = session.set_main_als(&main_als, Some(main_mtime_sec));
+    for (rel, bytes) in &proj.backups {
+        let _ = session.add_backup_als(rel, bytes, Some(1_796_700_000.0));
+    }
+    let _ = session.add_backup_als(&backup_c_rel, &backup_c_bytes, Some(1_796_750_000.0));
+    let _ = session.add_sample_file(
+        "Samples/Processed/Freeze/track2_freeze.wav",
+        &proj.freeze_wav,
+    );
+    let audit_raw =
+        session.finalize_audit_json(&proj.master_wav, &registry_bytes, Some(1_796_800_123.0));
+    let audit_val: serde_json::Value = serde_json::from_str(&audit_raw).expect("parse wasm");
+    assert_eq!(audit_val["ok"], serde_json::Value::Bool(true));
+
+    let wasm_digest: ForensicDigest =
+        serde_json::from_value(audit_val["digest"].clone()).expect("wasm digest");
+
+    assert_eq!(cli_out.digest.plugin_classification.class_b_comp_count, 1);
+    assert_eq!(
+        cli_out
+            .digest
+            .plugin_classification
+            .historical_class_c_count,
+        1
+    );
+    assert_eq!(
+        cli_out
+            .digest
+            .plugin_classification
+            .class_b_comp_track_ratio_bp,
+        10_000
+    );
+    assert_eq!(
+        cli_out
+            .digest
+            .reproducible_core_blake3()
+            .expect("cli repro"),
+        wasm_digest.reproducible_core_blake3().expect("wasm repro")
+    );
+    assert_eq!(
+        audit_val["summary"]["predicted_craft_designation"],
+        serde_json::Value::from("AUTONOMOUS_AI_REJECTED")
     );
 
     let _ = fs::remove_dir_all(&root);
