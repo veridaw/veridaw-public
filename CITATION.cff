@@ -1,16 +1,14 @@
 cff-version: 1.2.0
-message: "If you reference or build upon VeriDAW, please cite both the software release and the defensive technical specification."
-title: "VeriDAW — Offline Zero-Knowledge Forensic Audit and C2PA Provenance Protocol for DAWs"
-version: "1.1.0"
-date-released: "2026-12-13"
-doi: "10.5281/zenodo.25152156"
-license: "AGPL-3.0-only"
-url: "https://veridaw.org"
-repository-code: "https://github.com/veridaw/veridaw-public"
+message: "If you use VeriDAW in your work, please cite both the software release and the defensive technical specification."
+title: "VeriDAW: Offline Zero-Knowledge Forensic Audit and C2PA Provenance Protocol for DAWs"
+version: 1.1.0
+date-released: 2026-12-13
+doi: 10.5281/zenodo.25152156
+license: AGPL-3.0-only
+url: https://veridaw.org
+repository-code: https://github.com/veridaw/veridaw-public
 authors:
-  - name: "VeriDAW Project"
-    website: "https://veridaw.org"
-    email: "contact@veridaw.org"
+  - name: VeriDAW Project
 keywords:
   - VeriDAW
   - C2PA
@@ -23,9 +21,8 @@ keywords:
   - Ed25519
 preferred-citation:
   type: report
-  title: "VeriDAW v1.0.0 — Offline Zero-Knowledge Forensic Audit and C2PA Provenance Protocol for Digital Audio Workstations"
+  title: "VeriDAW v1.0.0: Offline Zero-Knowledge Forensic Audit and C2PA Provenance Protocol for Digital Audio Workstations"
   authors:
-    - name: "VeriDAW Project"
-  doi: "10.5281/zenodo.25152156"
+    - name: VeriDAW Project
+  doi: 10.5281/zenodo.25152156
   year: 2026
-  url: "https://doi.org/10.5281/zenodo.25152156"
