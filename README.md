@@ -1,5 +1,7 @@
 # VeriDAW
 
+[![VeriDAW — AI or Human? Prove It Offline](https://veridaw.org/assets/og-veridaw.png?v=20261214)](https://veridaw.org)
+
 **Offline Zero-Knowledge Forensic Audit & C2PA Human Authenticity Certification for DAW Projects (Ableton Live 10, 11, 12)**
 
 - **Live Offline Portal (Browser WASM)**: [`https://veridaw.org`](https://veridaw.org)
