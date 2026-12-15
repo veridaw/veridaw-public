@@ -8,8 +8,8 @@ import init, {
   verify_certificate_json,
   verify_registry_bytes,
   verify_status_index_json,
-} from "./pkg/wasm_verifier.js?v=20261213f";
-import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261213f";
+} from "./pkg/wasm_verifier.js?v=20261215a";
+import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261215a";
 import {
   buildCollectorCardSvg,
   buildDiscStickerSvg,
@@ -17,9 +17,13 @@ import {
   renderSvgToPngDataUrl,
   svgToDataUri,
   triggerDownload,
-} from "./collector_seal.js?v=20261213f";
+} from "./collector_seal.js?v=20261215a";
 
-const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261213f", import.meta.url);
+const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261215a", import.meta.url);
+const LAUNCH_FILM_URLS = {
+  fr: "https://youtu.be/FnJgJexUaXs",
+  en: "https://youtu.be/tbJOAfDrU5g",
+};
 
 const DEMO_SHOWCASE_KEY_ID = "veridaw-demo-showcase-v1";
 const DEMO_SHOWCASE_PUBLIC_KEY =
@@ -99,6 +103,8 @@ const state = {
 const el = {
   trustPill: () => document.getElementById("trustPill"),
   langSelect: () => document.getElementById("langSelect"),
+  heroFilmBtn: () => document.getElementById("heroFilmBtn"),
+  footerFilmLink: () => document.getElementById("footerFilmLink"),
   tabVerify: () => document.getElementById("tabVerify"),
   tabStudio: () => document.getElementById("tabStudio"),
   verifyPanel: () => document.getElementById("verifyPanel"),
@@ -190,6 +196,11 @@ function setLanguage(lang, updateHash = true) {
     }
   }
   updateTrustPill();
+  const filmHref = state.lang === "fr" ? LAUNCH_FILM_URLS.fr : LAUNCH_FILM_URLS.en;
+  const heroFilm = el.heroFilmBtn();
+  if (heroFilm) heroFilm.href = filmHref;
+  const footerFilm = el.footerFilmLink();
+  if (footerFilm) footerFilm.href = filmHref;
 
   if (updateHash) {
     const parsedHash = parseHashState();
@@ -582,6 +593,11 @@ async function loadPortalTrustAnchors() {
   const pqId = state.wasmInfo.pinned_pq_authority_key_id || "veridaw-pq-2026-v1";
   el.pinnedKeyChip().textContent = `Ed25519: ${state.wasmInfo.pinned_authority_key_id} (${pk.slice(0, 8)}…) · SLH-DSA: ${pqId}`;
   updateTrustPill();
+  const filmHref = state.lang === "fr" ? LAUNCH_FILM_URLS.fr : LAUNCH_FILM_URLS.en;
+  const heroFilm = el.heroFilmBtn();
+  if (heroFilm) heroFilm.href = filmHref;
+  const footerFilm = el.footerFilmLink();
+  if (footerFilm) footerFilm.href = filmHref;
 }
 
 async function handleVerifyPortalClick() {
@@ -1580,6 +1596,11 @@ async function bootstrap() {
   } catch (err) {
     state.wasmReady = false;
     updateTrustPill();
+  const filmHref = state.lang === "fr" ? LAUNCH_FILM_URLS.fr : LAUNCH_FILM_URLS.en;
+  const heroFilm = el.heroFilmBtn();
+  if (heroFilm) heroFilm.href = filmHref;
+  const footerFilm = el.footerFilmLink();
+  if (footerFilm) footerFilm.href = filmHref;
     el.resultCard().hidden = false;
     renderResult("portal", "bootstrap", {
       ok: false,

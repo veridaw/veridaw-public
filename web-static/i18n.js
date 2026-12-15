@@ -1250,6 +1250,8 @@ const SIMPLE_UX_I18N = {
     copiedWebBadgeBtn: "Web badge copied!",
     downloadWebBadgeSvgBtn: "Badge .svg",
     indexedCertHeadlinePrefix: "Verified certificate: ",
+    heroFilmBtn: "Watch the 48s launch film (4K) ↗",
+    footerFilmLink: "4K Launch Film ↗",
   },
   fr: {
     trustSimpleReady: "Hors ligne · Prêt",
@@ -1284,6 +1286,8 @@ const SIMPLE_UX_I18N = {
     copiedWebBadgeBtn: "Badge web copié !",
     downloadWebBadgeSvgBtn: "Badge .svg",
     indexedCertHeadlinePrefix: "Certificat vérifié : ",
+    heroFilmBtn: "Voir le film de lancement 48 s (4K) ↗",
+    footerFilmLink: "Film de lancement 4K ↗",
   },
   de: {
     trustSimpleReady: "Offline · Bereit",
@@ -1317,6 +1321,8 @@ const SIMPLE_UX_I18N = {
     copiedWebBadgeBtn: "Web-Badge kopiert!",
     downloadWebBadgeSvgBtn: "Badge .svg",
     indexedCertHeadlinePrefix: "Verifiziertes Zertifikat: ",
+    heroFilmBtn: "48-s-Launch-Film ansehen (4K) ↗",
+    footerFilmLink: "4K-Launch-Film ↗",
   },
   es: {
     trustSimpleReady: "Sin conexión · Listo",
@@ -1350,6 +1356,8 @@ const SIMPLE_UX_I18N = {
     copiedWebBadgeBtn: "¡Insignia copiada!",
     downloadWebBadgeSvgBtn: "Insignia .svg",
     indexedCertHeadlinePrefix: "Certificado verificado: ",
+    heroFilmBtn: "Ver el vídeo de lanzamiento (4K, 48 s) ↗",
+    footerFilmLink: "Vídeo de lanzamiento 4K ↗",
   },
   it: {
     trustSimpleReady: "Offline · Pronto",
@@ -1383,6 +1391,8 @@ const SIMPLE_UX_I18N = {
     copiedWebBadgeBtn: "Badge copiato!",
     downloadWebBadgeSvgBtn: "Badge .svg",
     indexedCertHeadlinePrefix: "Certificato verificato: ",
+    heroFilmBtn: "Guarda il video di lancio 48 s (4K) ↗",
+    footerFilmLink: "Video di lancio 4K ↗",
   },
   pt: {
     trustSimpleReady: "Offline · Pronto",
@@ -1416,6 +1426,8 @@ const SIMPLE_UX_I18N = {
     copiedWebBadgeBtn: "Selo copiado!",
     downloadWebBadgeSvgBtn: "Selo .svg",
     indexedCertHeadlinePrefix: "Certificado verificado: ",
+    heroFilmBtn: "Ver o filme de lançamento 48 s (4K) ↗",
+    footerFilmLink: "Filme de lançamento 4K ↗",
   },
   nl: {
     trustSimpleReady: "Offline · Gereed",
@@ -1449,6 +1461,8 @@ const SIMPLE_UX_I18N = {
     copiedWebBadgeBtn: "Web-badge gekopieerd!",
     downloadWebBadgeSvgBtn: "Badge .svg",
     indexedCertHeadlinePrefix: "Geverifieerd certificaat: ",
+    heroFilmBtn: "Bekijk de lanceringsvideo (4K, 48 s) ↗",
+    footerFilmLink: "4K-lanceringsvideo ↗",
   },
   ja: {
     trustSimpleReady: "オフライン · 準備完了",
@@ -1482,6 +1496,8 @@ const SIMPLE_UX_I18N = {
     copiedWebBadgeBtn: "バッジをコピーしました！",
     downloadWebBadgeSvgBtn: "Badge .svg",
     indexedCertHeadlinePrefix: "認証済み証明書: ",
+    heroFilmBtn: "48秒の公式動画を見る (4K) ↗",
+    footerFilmLink: "公式 4K 動画 ↗",
   },
   ko: {
     trustSimpleReady: "오프라인 · 준비 완료",
@@ -1515,6 +1531,8 @@ const SIMPLE_UX_I18N = {
     copiedWebBadgeBtn: "웹 배지 복사됨!",
     downloadWebBadgeSvgBtn: "Badge .svg",
     indexedCertHeadlinePrefix: "검증된 인증서: ",
+    heroFilmBtn: "48초 공식 출시 영상 보기 (4K) ↗",
+    footerFilmLink: "4K 출시 영상 ↗",
   },
   zh: {
     trustSimpleReady: "离线 · 就绪",
@@ -1548,6 +1566,8 @@ const SIMPLE_UX_I18N = {
     copiedWebBadgeBtn: "已复制网页徽章！",
     downloadWebBadgeSvgBtn: "Badge .svg",
     indexedCertHeadlinePrefix: "已验证证书：",
+    heroFilmBtn: "观看 48 秒 4K 发布宣传片 ↗",
+    footerFilmLink: "4K 发布宣传片 ↗",
   },
 };
 

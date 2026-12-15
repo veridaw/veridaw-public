@@ -10,6 +10,7 @@
 ## Official Links
 - **Verification Engine & Offline Studio**: https://veridaw.org/
 - **Curated Showcase of Verified Releases**: https://veridaw.com/
+- **4K Launch Films (YouTube @veridaw)**: https://www.youtube.com/@veridaw (EN: https://youtu.be/tbJOAfDrU5g | FR: https://youtu.be/FnJgJexUaXs)
 - **Source Code (GNU AGPL-3.0)**: https://github.com/veridaw/veridaw-public
 - **Scientific Archive (CERN Zenodo DOI)**: https://doi.org/10.5281/zenodo.25152156
 - **Software Heritage SWHID**: https://archive.softwareheritage.org/swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85

@@ -6,7 +6,7 @@
 
 - **Live Offline Portal (Browser WASM)**: [`https://veridaw.org`](https://veridaw.org)
 - **Certified Works Showcase**: [`https://veridaw.com`](https://veridaw.com)
-- **YouTube Launch Films (48s, 0% AI)**: [Channel `@veridaw`](https://www.youtube.com/@veridaw) · [English (16:9)](https://youtu.be/tBBhEqJJofU) · [Français (16:9)](https://youtu.be/Tykh7hDs0w0)
+- **YouTube Launch Films (48s, 0% AI)**: [Channel `@veridaw`](https://www.youtube.com/@veridaw) · [English (16:9)](https://youtu.be/tbJOAfDrU5g) · [Français (16:9)](https://youtu.be/FnJgJexUaXs)
 - **Bluesky**: [`@veridaw.org`](https://bsky.app/profile/veridaw.org)
 - **Security & Threat Model**: [`THREAT_MODEL.md`](THREAT_MODEL.md) (cryptographic guarantees, zero-upload trade-offs & counter-audit protocol)
 - **Defensive Whitepaper (CERN Zenodo DOI)**: [`10.5281/zenodo.25152156`](https://doi.org/10.5281/zenodo.25152156)

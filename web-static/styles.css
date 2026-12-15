@@ -1434,6 +1434,39 @@ h3 {
   color: var(--text-secondary);
 }
 
+.hero-video-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.hero-film-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 118, 77, 0.52);
+  background: linear-gradient(180deg, rgba(255, 118, 77, 0.16) 0%, rgba(255, 118, 77, 0.07) 100%);
+  color: #ffd7c9;
+  font-size: 0.87rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: border-color 140ms ease, filter 140ms ease, transform 140ms ease;
+}
+
+.hero-film-btn:hover {
+  border-color: var(--accent-live);
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.film-ico {
+  flex: 0 0 auto;
+  color: var(--accent-live);
+}
+
 .mode-tabs {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
