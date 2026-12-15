@@ -8,8 +8,8 @@ import init, {
   verify_certificate_json,
   verify_registry_bytes,
   verify_status_index_json,
-} from "./pkg/wasm_verifier.js?v=20261215a";
-import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261215a";
+} from "./pkg/wasm_verifier.js?v=20261215b";
+import { I18N, SUPPORTED_LANGS, detectBrowserLanguage } from "./i18n.js?v=20261215b";
 import {
   buildCollectorCardSvg,
   buildDiscStickerSvg,
@@ -17,9 +17,9 @@ import {
   renderSvgToPngDataUrl,
   svgToDataUri,
   triggerDownload,
-} from "./collector_seal.js?v=20261215a";
+} from "./collector_seal.js?v=20261215b";
 
-const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261215a", import.meta.url);
+const WASM_BINARY_URL = new URL("./pkg/wasm_verifier_bg.wasm?v=20261215b", import.meta.url);
 const LAUNCH_FILM_URLS = {
   fr: "https://youtu.be/FnJgJexUaXs",
   en: "https://youtu.be/tbJOAfDrU5g",

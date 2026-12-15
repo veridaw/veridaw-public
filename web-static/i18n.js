@@ -1220,7 +1220,7 @@ const SIMPLE_UX_I18N = {
   en: {
     trustSimpleReady: "Offline · Ready",
     heroTitle: "Prove your music is human.",
-    heroLead: "100% offline on your computer · Free · Your audio never leaves your disk.",
+    heroLead: "For Ableton Live 10–12 music producers · 100% offline & free · Zero uploads.",
     tabVerify: "Verify a track",
     tabStudio: "Certify Ableton project",
     verifierTitle: "Drop a track or certificate to verify",
@@ -1256,7 +1256,7 @@ const SIMPLE_UX_I18N = {
   fr: {
     trustSimpleReady: "Hors ligne · Prêt",
     heroTitle: "Prouvez que votre musique est humaine.",
-    heroLead: "100 % hors ligne sur votre ordinateur · Gratuit · Vos fichiers ne quittent jamais votre disque.",
+    heroLead: "Pour les producteurs de musique sur Ableton Live 10–12 · 100 % hors ligne et gratuit · Zéro envoi.",
     tabVerify: "Vérifier un morceau",
     tabStudio: "Certifier un projet Ableton",
     verifierTitle: "Vérifier un morceau ou un certificat",
@@ -1292,7 +1292,7 @@ const SIMPLE_UX_I18N = {
   de: {
     trustSimpleReady: "Offline · Bereit",
     heroTitle: "Beweisen Sie, dass Ihre Musik menschlich ist.",
-    heroLead: "100 % offline auf Ihrem Computer · Kostenlos · Ihre Dateien verlassen nie Ihre Festplatte.",
+    heroLead: "Für Musikproduzenten mit Ableton Live 10–12 · 100 % offline & kostenlos · Kein Upload.",
     tabVerify: "Track prüfen",
     tabStudio: "Ableton-Projekt zertifizieren",
     dropzoneTitle: "Track, Zertifikat oder Ableton-Ordner hier ablegen",
@@ -1327,7 +1327,7 @@ const SIMPLE_UX_I18N = {
   es: {
     trustSimpleReady: "Sin conexión · Listo",
     heroTitle: "Demuestra que tu música es humana.",
-    heroLead: "100 % sin conexión en tu ordenador · Gratis · Tu audio nunca sale de tu disco.",
+    heroLead: "Para productores musicales en Ableton Live 10–12 · 100 % sin conexión y gratis · Cero subidas.",
     tabVerify: "Verificar tema",
     tabStudio: "Certificar proyecto Ableton",
     dropzoneTitle: "Arrastra tu tema, certificado o carpeta de Ableton aquí",
@@ -1362,7 +1362,7 @@ const SIMPLE_UX_I18N = {
   it: {
     trustSimpleReady: "Offline · Pronto",
     heroTitle: "Dimostra che la tua musica è umana.",
-    heroLead: "100 % offline sul tuo computer · Gratis · I file non lasciano mai il tuo disco.",
+    heroLead: "Per produttori musicali su Ableton Live 10–12 · 100 % offline e gratis · Zero caricamenti.",
     tabVerify: "Verifica un brano",
     tabStudio: "Certifica progetto Ableton",
     dropzoneTitle: "Trascina qui brano, certificato o cartella Ableton",
@@ -1397,7 +1397,7 @@ const SIMPLE_UX_I18N = {
   pt: {
     trustSimpleReady: "Offline · Pronto",
     heroTitle: "Prove que a sua música é humana.",
-    heroLead: "100 % offline no seu computador · Grátis · O áudio nunca sai do seu disco.",
+    heroLead: "Para produtores musicais no Ableton Live 10–12 · 100 % offline e grátis · Zero envios.",
     tabVerify: "Verificar faixa",
     tabStudio: "Certificar projeto Ableton",
     dropzoneTitle: "Solte a sua faixa, certificado ou pasta Ableton aqui",
@@ -1432,7 +1432,7 @@ const SIMPLE_UX_I18N = {
   nl: {
     trustSimpleReady: "Offline · Gereed",
     heroTitle: "Bewijs dat jouw muziek menselijk is.",
-    heroLead: "100 % offline op je computer · Gratis · Je audio verlaat je schijf nooit.",
+    heroLead: "Voor muziekproducenten met Ableton Live 10–12 · 100 % offline & gratis · Geen uploads.",
     tabVerify: "Track controleren",
     tabStudio: "Ableton-project certificeren",
     dropzoneTitle: "Sleep je track, certificaat of Ableton-map hierheen",
@@ -1467,7 +1467,7 @@ const SIMPLE_UX_I18N = {
   ja: {
     trustSimpleReady: "オフライン · 準備完了",
     heroTitle: "あなたの音楽が人間の手によるものだと証明。",
-    heroLead: "PC上で100%オフライン処理 · 無料 · 音声ファイルは外部へ送信されません。",
+    heroLead: "Ableton Live 10–12 音楽プロデューサー向け · 100%オフライン＆無料 · 送信ゼロ。",
     tabVerify: "楽曲・証明書を確認",
     tabStudio: "Ableton プロジェクトを認証",
     dropzoneTitle: "楽曲・証明書・Abletonフォルダをここにドロップ",
@@ -1502,7 +1502,7 @@ const SIMPLE_UX_I18N = {
   ko: {
     trustSimpleReady: "오프라인 · 준비 완료",
     heroTitle: "당신의 음악이 인간의 창작임을 증명하세요.",
-    heroLead: "내 컴퓨터에서 100% 오프라인 작동 · 무료 · 오디오는 외부로 전송되지 않습니다.",
+    heroLead: "Ableton Live 10–12 음악 프로듀서용 · 100% 오프라인 무료 · 업로드 없음.",
     tabVerify: "트랙 / 인증서 확인",
     tabStudio: "Ableton 프로젝트 인증",
     dropzoneTitle: "트랙, 인증서 또는 Ableton 폴더를 여기에 놓으세요",
@@ -1537,7 +1537,7 @@ const SIMPLE_UX_I18N = {
   zh: {
     trustSimpleReady: "离线 · 就绪",
     heroTitle: "证明您的音乐源于人类创作。",
-    heroLead: "100% 本地离线运行 · 免费 · 音频绝不离开您的电脑。",
+    heroLead: "专为 Ableton Live 10–12 音乐制作人打造 · 100% 本地离线免费 · 零上传。",
     tabVerify: "验证曲目或证书",
     tabStudio: "认证 Ableton 工程",
     dropzoneTitle: "将音乐、证书或 Ableton 工程文件夹拖入此处",
