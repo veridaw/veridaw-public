@@ -1,0 +1,16 @@
+# VeriDAW — Offline Human Music & DAW Forensics (veridaw.org)
+
+> 100% offline, zero-knowledge cryptographic verification and C2PA audio provenance protocol for DAW sessions (Ableton Live 10/11/12). Runs locally in WebAssembly inside the browser (Airplane Mode compatible) or via the open-source Rust CLI. Zero uploads, zero cookies, zero tracking.
+
+## Core Capabilities
+- **Track & Certificate Verifier**: Validates Ed25519 + post-quantum SLH-DSA (NIST FIPS 205) certificates, C2PA JUMBF audio manifests, and perceptual subband fingerprints directly in local browser RAM (`veridaw.org`).
+- **Ableton Live Airplane-Mode Studio**: Audits `.als` projects, backup phylogeny (`Backup/`), MIDI biometrics, and local WAV/FLAC/AIFF renders to produce a signed `ForensicDigest` without uploading any audio or project file.
+- **Open-Source CLI**: Offline Rust workspace (`veridaw-cli`) for large sessions (> 4 GB) and automated studio release gates.
+
+## Official Links
+- **Verification Engine & Offline Studio**: https://veridaw.org/
+- **Curated Showcase of Verified Releases**: https://veridaw.com/
+- **Source Code (GNU AGPL-3.0)**: https://github.com/veridaw/veridaw-public
+- **Scientific Archive (CERN Zenodo DOI)**: https://doi.org/10.5281/zenodo.25152156
+- **Software Heritage SWHID**: https://archive.softwareheritage.org/swh:1:snp:74ceb2c36a9beed6ce5ccc491287cbc536e53f85
+- **Security Policy (RFC 9116)**: https://veridaw.org/.well-known/security.txt
