@@ -69,6 +69,7 @@ cargo run --release -p cli-auditor -- audit /path/to/ProjectFolder/song.als --ma
 
 - **Software Source Code**: Licensed strictly under **`GNU AGPL-3.0-only`** with mandatory **Section 7** additional terms (see [`LICENSE`](LICENSE)), including attribution preservation, prohibition of unofficial `"org.veridaw.audit"` claims, and trademark/domain/key exclusions.
 - **Plugin Registry Database (`data/plugins_registry.*`)**: Expressly **excluded** from GNU AGPLv3 and protected independently under copyright (Art. L112-3 CPI) and the *sui generis* database right (Art. L341-1 to L343-7 CPI / EU Directive 96/9/EC). See [`DATABASE_LICENSE.txt`](DATABASE_LICENSE.txt).
+- **Trademark Notice**: VeriDAW is an independent open-source project and is not affiliated with, sponsored by, or endorsed by Ableton AG. "Ableton" and "Ableton Live" are trademarks of Ableton AG, used solely to describe software compatibility.
 
 ---
 
@@ -95,5 +96,6 @@ cargo run --release -p cli-auditor -- audit /path/to/ProjectFolder/song.als --ma
 - **Modèle de menace & limites transparentes** : consultez [`THREAT_MODEL.md`](THREAT_MODEL.md) (garanties Ed25519 / `SLH-DSA` anti-downgrade, contre-audit `als_project_tree_blake3` et frontières hors ligne).
 - **Test rapide sans risque (séquence sans importance / Kit Démo)** : aucun besoin d'exposer un morceau inédit — testez d'abord en Mode Avion sur une esquisse de 30 secondes ou téléchargez `web-static/data/veridaw_demo_sandbox_kit.zip` (~6,6 Mo, 3 pistes gelées + 5 sauvegardes + master) pour vérifier la reproductibilité à l'identique.
 - **Licences** : Code logiciel soumis exclusivement à la **GNU AGPL-3.0-only** assortie des clauses de l'Article 7 (voir [`LICENSE`](LICENSE)). Le registre salé des greffons (`data/plugins_registry.*`) est exclu de l'AGPLv3 et protégé par le droit d'auteur et le droit *sui generis* des bases de données (Articles L112-3 et L341-1 à L343-7 du CPI — voir [`DATABASE_LICENSE.txt`](DATABASE_LICENSE.txt)).
+- **Avis sur les marques** : VeriDAW est un projet open-source indépendant, non affilié, parrainé ni approuvé par Ableton AG. « Ableton » et « Ableton Live » sont des marques déposées d'Ableton AG, mentionnées uniquement à titre de compatibilité.
 
 *Basé sur le protocole d'audit forensique VeriDAW (https://veridaw.org).*
